@@ -253,6 +253,19 @@ def test_a_companion_comes_sits_is_patted_and_goes(run):
         time.sleep(0.5)
         back = columns(screenshot(c, "Companion"))
         assert abs(back[0] - own[0]) <= 2 and abs(back[-1] - own[-1]) <= 2, (back[0], back[-1], own)
+        # 0.13.0: and down it (dragged on DireBot's Place it page): its top
+        # moved down by that much of the picture, then back.
+        def top(rows):
+            return min(y for y in range(H) if any(drawn(px) for px in rows[y]))
+        was = top(screenshot(c, "Companion"))
+        send(c, "SetInputSettings", {"inputName": "Companion", "inputSettings": {"spot_y": 10.5}})
+        time.sleep(0.5)
+        down = top(screenshot(c, "Companion")) - was
+        print(f"spot_y 10.5%: moved {down} px of {H}")
+        assert abs(down - 0.105 * H) <= 3, down
+        send(c, "SetInputSettings", {"inputName": "Companion", "inputSettings": {"spot_y": 0}})
+        time.sleep(0.5)
+        assert abs(top(screenshot(c, "Companion")) - was) <= 1
         send(c, "RemoveInput", {"inputName": "Companion"})
     finally:
         c.disconnect()

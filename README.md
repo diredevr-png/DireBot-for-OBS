@@ -597,7 +597,8 @@ going or already in the middle of one. With a camera view of its own
 (`view`) the camera glides out to it as it comes and back as it goes.
 **Move it across the picture** (`spot_x`, -50 to 50%, to a tenth of a
 percent or finer) shifts a 3D character across its spot, to leave room
-beside it. A move that stays (`stay`) is
+beside it; (0.13.0) **Move it down the picture** (`spot_y`, -50 to 50%, +
+down) shifts it down or up. A move that stays (`stay`) is
 one of the character's own animations played once - riding up onto a
 mount, say - that then stays in another of them (`idle`) over and over,
 cross-faded where they meet, until it's ended (with a move of its own, or

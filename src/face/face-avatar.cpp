@@ -1133,6 +1133,9 @@ struct FaceAvatar {
 	// 0.9.0: a 3D character's spot moved across the picture (a share of
 	// its width, + right): a box made wider for a companion beside it.
 	float spot_x = 0;
+	// 0.13.0: ...and down it (a share of its height, + down): dragged there
+	// on DireBot's Place it page.
+	float spot_y = 0;
 	float bend = 0.85f;      // turning and nodding with you
 	bool turn_pictures = true;
 	std::atomic<bool> easy{false};
@@ -3304,7 +3307,7 @@ struct FaceAvatar {
 			view_own_spot(f, view_now);
 			// Its spot moved across the picture (0.9.0: a box made wider
 			// for a companion, the character kept where it was).
-			move_own_spot(f, spot_x, 0);
+			move_own_spot(f, spot_x, spot_y);
 			{
 				std::lock_guard<std::mutex> l(state_lock);
 				view_shown_state = view_shown >= 0 ? view_shown : -1;
@@ -3334,7 +3337,7 @@ struct FaceAvatar {
 							    desk_bounds.found ? &desk_bounds : nullptr);
 				view_own_spot(fc, view_now);
 				move_own_spot(fc, spot_x + k * clampf(dx * flip, -most_move, most_move),
-					      k * clampf(dy, -most_move, most_move));
+					      spot_y + k * clampf(dy, -most_move, most_move));
 				companion_rest = fc.place;
 			}
 			// Your head's turn (held, then easing ahead when it can't see
@@ -5627,6 +5630,7 @@ struct FaceAvatar {
 			follow_tilt = clampf((float)obs_data_get_int(settings, "follow_tilt") / 100.0f, 0, 1);
 			most_move = clampf((float)obs_data_get_int(settings, "most_move") / 100.0f, 0, 0.5f);
 			spot_x = clampf((float)obs_data_get_double(settings, "spot_x") / 100.0f, -0.5f, 0.5f);
+			spot_y = clampf((float)obs_data_get_double(settings, "spot_y") / 100.0f, -0.5f, 0.5f);
 			show_camera = obs_data_get_bool(settings, "show_camera");
 			worn_size = clampf((float)obs_data_get_int(settings, "worn_size") / 100.0f, 0.5f, 3.0f);
 		}
@@ -7549,6 +7553,7 @@ void get_defaults(obs_data_t *settings)
 	obs_data_set_default_int(settings, "model_turn", 0);
 	// 0.9.0: its spot moved across the picture (room beside it for a companion).
 	obs_data_set_default_double(settings, "spot_x", 0);
+	obs_data_set_default_double(settings, "spot_y", 0);
 	obs_data_set_default_string(settings, "look", "auto");
 	obs_data_set_default_int(settings, "outline", 0);
 	obs_data_set_default_int(settings, "floppy", 50);
@@ -7823,6 +7828,8 @@ obs_properties_t *get_properties(void *data)
 	p = obs_properties_add_int_slider(m3, "view_glide", text("FaceAvatar.ViewGlide"), 0, 3000, 50);
 	obs_property_int_set_suffix(p, " ms");
 	p = obs_properties_add_float_slider(m3, "spot_x", text("FaceAvatar.SpotX"), -50, 50, 0.1);
+	obs_property_float_set_suffix(p, "%");
+	p = obs_properties_add_float_slider(m3, "spot_y", text("FaceAvatar.SpotY"), -50, 50, 0.1);
 	obs_property_float_set_suffix(p, "%");
 	obs_properties_add_group(props, "model3d", text("FaceAvatar.Model3D"), OBS_GROUP_NORMAL, m3);
 
