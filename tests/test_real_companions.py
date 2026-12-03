@@ -177,6 +177,17 @@ def test_a_companion_comes_sits_is_patted_and_goes(run):
         print(f"the character's box: {mine['x'] * W:.1f}-{(mine['x'] + mine['w']) * W:.1f}; drawn {c0}-{c1}")
         assert mine["x"] * W <= c0 + 3 and (mine["x"] + mine["w"]) * W >= c1 - 3, mine
         assert mine["w"] * W < 1.3 * (c1 - c0) + 6, mine
+        # 0.13.0: its camera's numbers changed while it shows (dragged on
+        # DireBot's Place it page): straight there, no glide.
+        assert cue(do="companion", action="place", file=WOLF,
+                   place={"size": 0.7, "side": -1, "distance": 0.45},
+                   view={"zoom": 0.7, "x": 0.05})["ok"]
+        time.sleep(0.1)
+        assert not st()["camera_view"]["gliding"], st()["camera_view"]
+        assert cue(do="companion", action="place", file=WOLF,
+                   place={"size": 0.7, "side": -1, "distance": 0.45},
+                   view={"zoom": 0.8, "x": 0.05})["ok"]
+        time.sleep(0.3)
         # 0.13.0: up off the floor (a dragon flying beside it): drawn higher,
         # the same size; then back down.
         assert cue(do="companion", action="place", file=WOLF,

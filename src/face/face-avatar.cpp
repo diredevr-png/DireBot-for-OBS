@@ -3294,7 +3294,13 @@ struct FaceAvatar {
 			}
 			const bool same = target.yaw == view_to.yaw && target.pitch == view_to.pitch &&
 					  target.zoom == view_to.zoom && target.x == view_to.x && target.y == view_to.y;
-			if (!same || want != view_shown) {
+			if (!same && want == view_shown && view_t >= 1) {
+				// 0.13.0: the same camera's numbers changed once it's there
+				// (dragged on DireBot's Place it page, a slider): straight
+				// there - a glide started again from rest at each change
+				// trailed far behind the pointer.
+				view_from = view_to = view_now = target;
+			} else if (!same || want != view_shown) {
 				view_from = view_now;
 				view_to = target;
 				view_shown = want;
