@@ -331,6 +331,42 @@ M4 hand_turn(float side)
 	return m;
 }
 
+// 0.13.0: where a box (its model's units) put in the world by `place` is
+// in the picture a camera (`view`, `fov` top to bottom, `aspect` width /
+// height) makes: {left, top, width, height}, shares of the picture (past
+// its edges where it goes past them), the picture's left and right swapped
+// when `flip`. False when any of it is behind the camera. For DireBot's
+// Place it page: a box round the character and one round its companion.
+bool box_in_picture(const M4 &place, V3 low, V3 high, const M4 &view, float fov, float aspect, bool flip,
+		    float out[4])
+{
+	const float k = 1 / std::tan(fov / 2);
+	float x0 = 1e30f, y0 = 1e30f, x1 = -1e30f, y1 = -1e30f;
+	for (int i = 0; i < 8; i++) {
+		const V3 corner{(i & 1) ? high.x : low.x, (i & 2) ? high.y : low.y, (i & 4) ? high.z : low.z};
+		const V3 c = point(view, point(place, corner));
+		if (!(c.z < -1e-4f))
+			return false;
+		const float sx = (flip ? -1 : 1) * (c.x * k / aspect) / -c.z, sy = (c.y * k) / -c.z;
+		x0 = std::min(x0, 0.5f + 0.5f * sx);
+		x1 = std::max(x1, 0.5f + 0.5f * sx);
+		y0 = std::min(y0, 0.5f - 0.5f * sy);
+		y1 = std::max(y1, 0.5f - 0.5f * sy);
+	}
+	out[0] = x0;
+	out[1] = y0;
+	out[2] = x1 - x0;
+	out[3] = y1 - y0;
+	return std::isfinite(out[0] + out[1] + out[2] + out[3]);
+}
+
+// A box in the picture for FaceGetState: {x, y, w, h}, shares of it.
+json picture_box(const float b[4])
+{
+	auto r = [](float v) { return std::round(v * 1e4f) / 1e4f; };
+	return {{"x", r(b[0])}, {"y", r(b[1])}, {"w", r(b[2])}, {"h", r(b[3])}};
+}
+
 // A colour multiplier from DireBot ([r, g, b], linear; 1, 1, 1 as made).
 V3 tint_of(const json &j)
 {
@@ -1504,6 +1540,9 @@ struct FaceAvatar {
 		bool busy = false, petting = false, patting = false, camera = false;
 		int move = -1;  // one of its own moves playing (its animation)
 		float size = 0; // its height in the world, sitting (0 not drawn)
+		// 0.13.0: where it's drawn in the picture (box_in_picture), if seen.
+		bool seen = false;
+		float box[4] = {};
 	};
 	CompanionState companion_state;
 	// 0.9.0: a move that stays - the character's own animation played
@@ -1583,6 +1622,9 @@ struct FaceAvatar {
 		// units; 0 not known yet) - 0.8.1.
 		float framed_w = 0, framed_h = 0;
 		float yaw = 0, pitch = 0, x = 0, y = 0;
+		// 0.13.0: where it's drawn in the picture (box_in_picture), if seen.
+		bool seen = false;
+		float box[4] = {};
 		std::map<std::string, float> values;
 		// Hair strands: those its file has and those kept, whether it
 		// has stand-in hair to wear instead, and what the last picture
@@ -3413,6 +3455,7 @@ struct FaceAvatar {
 		// sits, is patted and goes - drawn with it (only in its own spot).
 		std::vector<Avatar3D::Other> others;
 		companion_drawn = false;
+		M4 companion_at; // where it's put in the world, drawn
 		if (!wear && companion_rig && companion3d && companion_now.shown &&
 		    companion_shown.file == companion_path) {
 			const Model &cm = *companion_model;
@@ -3432,6 +3475,7 @@ struct FaceAvatar {
 			companion_rig->pose(cd);
 			others.push_back({companion3d.get(), companion_rig.get()});
 			companion_drawn = true;
+			companion_at = cd.place;
 			companion_tall = (companion_box.high.y - companion_box.low.y) *
 					 length(V3{cd.place.m[4], cd.place.m[5], cd.place.m[6]});
 		}
@@ -3508,6 +3552,12 @@ struct FaceAvatar {
 				state3d.x = (wear && mirror ? -sx : sx) * 0.5f * v.w + 0.5f * v.w;
 				state3d.y = -sy * 0.5f * v.h + 0.5f * v.h;
 			}
+			// 0.13.0: the boxes round it and its companion, as drawn.
+			state3d.seen = tex != nullptr && box_in_picture(f.place, m.low, m.high, f.view, f.fov, aspect,
+									 wear && mirror, state3d.box);
+			companion_state.seen = companion_state.drawn &&
+					       box_in_picture(companion_at, companion_box.low, companion_box.high, f.view,
+							      f.fov, aspect, false, companion_state.box);
 		}
 		{
 			std::lock_guard<std::mutex> l(state_lock);
@@ -6998,6 +7048,9 @@ struct FaceAvatar {
 					       {"patting", cs.patting},
 					       {"camera", cs.camera},
 					       {"height", r(cs.size, 1e4f)}};
+			// 0.13.0: where it's drawn in the picture.
+			if (cs.drawn && cs.seen)
+				answer["companion"]["on_screen"] = picture_box(cs.box);
 			answer["stay"] = {{"on", stay_state.on},
 					  {"swapping", stay_state.swapping},
 					  {"idle", stay_state.name}};
@@ -7067,6 +7120,9 @@ struct FaceAvatar {
 				      {"pitch", r(st.pitch, 10)},
 				      {"x", r(st.x, 10)},
 				      {"y", r(st.y, 10)}};
+			// 0.13.0: where it's drawn in the picture.
+			if (st.shown && st.seen)
+				model["on_screen"] = picture_box(st.box);
 			if (!st.problem.empty())
 				model["problem"] = st.problem;
 			json materials = json::array();

@@ -149,6 +149,22 @@ def test_a_companion_comes_sits_is_patted_and_goes(run):
         feet = max(y for y in range(H) if any(drawn(px) for px in here[y][int(W * 0.45):]))
         assert abs(ys[-1] - feet) <= 3, (ys[-1], feet)
         assert comp()["drawn"] and 0.5 < comp()["height"] / 0.6 < 1.5, comp()
+        # 0.13.0: where it and the character are drawn, for DireBot's Place
+        # it page - boxes round them, shares of the picture: round all of
+        # what's drawn, and not much more.
+        box = comp()["on_screen"]
+        left, right = box["x"] * W, (box["x"] + box["w"]) * W
+        top, bottom = box["y"] * H, (box["y"] + box["h"]) * H
+        print(f"its box: {left:.1f}-{right:.1f} x {top:.1f}-{bottom:.1f}")
+        assert left <= xs[0] + 2 and right >= xs[-1] - 2, (box, xs[0], xs[-1])
+        assert top <= ys[0] + 2 and bottom >= ys[-1] - 2, (box, ys[0], ys[-1])
+        assert right - left < 2 * (xs[-1] - xs[0]) + 10 and bottom - top < 2 * (ys[-1] - ys[0]) + 10, box
+        mine = st()["model"]["on_screen"]
+        cols = columns(here, int(W * 0.45))
+        print(f"the character's box: {mine['x'] * W:.1f}-{(mine['x'] + mine['w']) * W:.1f}, columns "
+              f"{cols[0]}-{cols[-1]}")
+        assert mine["x"] * W <= cols[0] + 2 and (mine["x"] + mine["w"]) * W >= cols[-1] - 2, mine
+        assert mine["w"] * W < 2 * (cols[-1] - cols[0]) + 10 and mine["x"] > box["x"] + box["w"] - 0.05, mine
 
         # Patted: the 3D hand (red) on its head, not the character's.
         parts = runs(columns(here))
@@ -195,7 +211,7 @@ def test_a_companion_comes_sits_is_patted_and_goes(run):
         assert wait_for(lambda: comp()["phase"] == "away", 4, 0.05), comp()
         time.sleep(0.8)
         rows = screenshot(c, "Companion")
-        assert not comp()["drawn"]
+        assert not comp()["drawn"] and "on_screen" not in comp(), comp()
         back = columns(rows)
         assert abs(back[0] - own[0]) <= 2 and abs(back[-1] - own[-1]) <= 2, (back[0], back[-1], own)
 
