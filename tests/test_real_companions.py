@@ -149,27 +149,27 @@ def test_a_companion_comes_sits_is_patted_and_goes(run):
         feet = max(y for y in range(H) if any(drawn(px) for px in here[y][int(W * 0.45):]))
         assert abs(ys[-1] - feet) <= 3, (ys[-1], feet)
         assert comp()["drawn"] and 0.5 < comp()["height"] / 0.6 < 1.5, comp()
-        # 0.13.0: where it and the character are drawn, for DireBot's Place
-        # it page - boxes round them, shares of the picture: round all of
-        # what's drawn, and not much more.
-        box = comp()["on_screen"]
-        left, right = box["x"] * W, (box["x"] + box["w"]) * W
-        top, bottom = box["y"] * H, (box["y"] + box["h"]) * H
-        print(f"its box: {left:.1f}-{right:.1f} x {top:.1f}-{bottom:.1f}")
-        assert left <= xs[0] + 2 and right >= xs[-1] - 2, (box, xs[0], xs[-1])
-        assert top <= ys[0] + 2 and bottom >= ys[-1] - 2, (box, ys[0], ys[-1])
-        assert right - left < 2 * (xs[-1] - xs[0]) + 10 and bottom - top < 2 * (ys[-1] - ys[0]) + 10, box
-        mine = st()["model"]["on_screen"]
-        cols = columns(here, int(W * 0.45))
-        print(f"the character's box: {mine['x'] * W:.1f}-{(mine['x'] + mine['w']) * W:.1f}, columns "
-              f"{cols[0]}-{cols[-1]}")
-        assert mine["x"] * W <= cols[0] + 2 and (mine["x"] + mine["w"]) * W >= cols[-1] - 2, mine
-        assert mine["w"] * W < 2 * (cols[-1] - cols[0]) + 10 and mine["x"] > box["x"] + box["w"] - 0.05, mine
-
         # Patted: the 3D hand (red) on its head, not the character's.
         parts = runs(columns(here))
         print(f"sitting beside it: {parts}")
         assert len(parts) == 2, parts  # it and the character, apart
+        # 0.13.0: where it and the character are drawn, for DireBot's Place
+        # it page - boxes round them, shares of the picture: round all of
+        # what's drawn of each, and not much more.
+        (x0, x1), (c0, c1) = parts
+        rows_of = [y for y in range(H) if any(drawn(here[y][x]) for x in range(x0, x1 + 1))]
+        box = comp()["on_screen"]
+        left, right = box["x"] * W, (box["x"] + box["w"]) * W
+        top, bottom = box["y"] * H, (box["y"] + box["h"]) * H
+        print(f"its box: {left:.1f}-{right:.1f} x {top:.1f}-{bottom:.1f}; drawn {x0}-{x1} x "
+              f"{rows_of[0]}-{rows_of[-1]}")
+        assert left <= x0 + 1 and right >= x1 - 1, (box, x0, x1)
+        assert top <= rows_of[0] + 1 and bottom >= rows_of[-1] - 1, (box, rows_of[0], rows_of[-1])
+        assert right - left < 2 * (x1 - x0) + 10 and bottom - top < 2 * (rows_of[-1] - rows_of[0]) + 10, box
+        mine = st()["model"]["on_screen"]
+        print(f"the character's box: {mine['x'] * W:.1f}-{(mine['x'] + mine['w']) * W:.1f}; drawn {c0}-{c1}")
+        assert mine["x"] * W <= c0 + 1 and (mine["x"] + mine["w"]) * W >= c1 - 1, mine
+        assert mine["w"] * W < 2 * (c1 - c0) + 10, mine
         beside = parts[1][0]
         answer = cue(do="companion", action="pet", count=3)
         assert answer["pets"], answer
