@@ -158,18 +158,25 @@ def test_a_companion_comes_sits_is_patted_and_goes(run):
         # what's drawn of each, and not much more.
         (x0, x1), (c0, c1) = parts
         rows_of = [y for y in range(H) if any(drawn(here[y][x]) for x in range(x0, x1 + 1))]
-        box = comp()["on_screen"]
+        # Worked out only once they're asked for (a few seconds each time).
+        assert "on_screen" not in comp() and "on_screen" not in st()["model"], st()
+
+        def boxes():
+            return vendor(c, "FaceGetState", {"source": "Companion", "boxes": True})
+        assert wait_for(lambda: "on_screen" in boxes()["companion"] and "on_screen" in boxes()["model"], 2, 0.05)
+        both = boxes()
+        box = both["companion"]["on_screen"]
         left, right = box["x"] * W, (box["x"] + box["w"]) * W
         top, bottom = box["y"] * H, (box["y"] + box["h"]) * H
         print(f"its box: {left:.1f}-{right:.1f} x {top:.1f}-{bottom:.1f}; drawn {x0}-{x1} x "
               f"{rows_of[0]}-{rows_of[-1]}")
-        assert left <= x0 + 1 and right >= x1 - 1, (box, x0, x1)
-        assert top <= rows_of[0] + 1 and bottom >= rows_of[-1] - 1, (box, rows_of[0], rows_of[-1])
-        assert right - left < 2 * (x1 - x0) + 10 and bottom - top < 2 * (rows_of[-1] - rows_of[0]) + 10, box
-        mine = st()["model"]["on_screen"]
+        assert left <= x0 + 3 and right >= x1 - 3, (box, x0, x1)
+        assert top <= rows_of[0] + 3 and bottom >= rows_of[-1] - 3, (box, rows_of[0], rows_of[-1])
+        assert right - left < 1.3 * (x1 - x0) + 6 and bottom - top < 1.3 * (rows_of[-1] - rows_of[0]) + 6, box
+        mine = both["model"]["on_screen"]
         print(f"the character's box: {mine['x'] * W:.1f}-{(mine['x'] + mine['w']) * W:.1f}; drawn {c0}-{c1}")
-        assert mine["x"] * W <= c0 + 1 and (mine["x"] + mine["w"]) * W >= c1 - 1, mine
-        assert mine["w"] * W < 2 * (c1 - c0) + 10, mine
+        assert mine["x"] * W <= c0 + 3 and (mine["x"] + mine["w"]) * W >= c1 - 3, mine
+        assert mine["w"] * W < 1.3 * (c1 - c0) + 6, mine
         beside = parts[1][0]
         answer = cue(do="companion", action="pet", count=3)
         assert answer["pets"], answer

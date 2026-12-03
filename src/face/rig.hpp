@@ -231,6 +231,13 @@ public:
 	// measured as it sits; a character as it stands while a move that
 	// stays has it riding).
 	Bounds rest_bounds_in(int animation);
+	// 0.13.0: some of the points the last rest_bounds measured, as posed
+	// there (at most REST_POINTS, spread over all of them): its outline in
+	// the picture, for DireBot's Place it page - a box round its points,
+	// not round its box (a box seen from near the camera is far bigger
+	// than what's drawn).
+	static constexpr size_t REST_POINTS = 2048;
+	const std::vector<V3> &rest_points() const { return rest_points_; }
 	// Another of its own animations (or -1 none), from its start: no need
 	// to start again. 0.9.0: cross-faded from the one before over `fade`
 	// seconds (0: straight there), the new one from `start` seconds into
@@ -476,6 +483,7 @@ private:
 	std::vector<char> own_face_; // a node of its own drawn face
 	bool hide_face_ = false;
 	bool gpu_skin_ = false, measuring_ = false;
+	std::vector<V3> rest_points_; // rest_points
 	size_t strand_points_ = 150'000;
 	std::vector<std::vector<M4>> bone_sets_; // by node (Part::bones)
 	bool auto_chain_ = false;

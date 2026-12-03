@@ -331,20 +331,23 @@ M4 hand_turn(float side)
 	return m;
 }
 
-// 0.13.0: where a box (its model's units) put in the world by `place` is
-// in the picture a camera (`view`, `fov` top to bottom, `aspect` width /
-// height) makes: {left, top, width, height}, shares of the picture (past
-// its edges where it goes past them), the picture's left and right swapped
-// when `flip`. False when any of it is behind the camera. For DireBot's
-// Place it page: a box round the character and one round its companion.
-bool box_in_picture(const M4 &place, V3 low, V3 high, const M4 &view, float fov, float aspect, bool flip,
-		    float out[4])
+// 0.13.0: where points (its model's units: Rig::rest_points) put in the
+// world by `place` are in the picture a camera (`view`, `fov` top to
+// bottom, `aspect` width / height) makes: the box round them {left, top,
+// width, height}, shares of the picture (past its edges where they go past
+// them), the picture's left and right swapped when `flip`. False with no
+// points, or any of them behind the camera. For DireBot's Place it page: a
+// box round the character and one round its companion.
+bool box_in_picture(const M4 &place, const std::vector<V3> &points, const M4 &view, float fov, float aspect,
+		    bool flip, float out[4])
 {
+	if (points.empty())
+		return false;
 	const float k = 1 / std::tan(fov / 2);
+	const M4 to_view = view * place;
 	float x0 = 1e30f, y0 = 1e30f, x1 = -1e30f, y1 = -1e30f;
-	for (int i = 0; i < 8; i++) {
-		const V3 corner{(i & 1) ? high.x : low.x, (i & 2) ? high.y : low.y, (i & 4) ? high.z : low.z};
-		const V3 c = point(view, point(place, corner));
+	for (const V3 &at : points) {
+		const V3 c = point(to_view, at);
 		if (!(c.z < -1e-4f))
 			return false;
 		const float sx = (flip ? -1 : 1) * (c.x * k / aspect) / -c.z, sy = (c.y * k) / -c.z;
@@ -1484,6 +1487,12 @@ struct FaceAvatar {
 	// its own spot, and the framing its shape for FaceGetState was worked
 	// out for (-1: not yet) - 0.8.1.
 	Bounds stands3d;
+	// 0.13.0: some of its points as it stands there (Rig::rest_points), and
+	// its companion's as it sits - and until when FaceGetState asked for
+	// where they are in the picture (os_gettime_ns; DireBot's Place it page
+	// asks while it shows): only worked out then.
+	std::vector<V3> stands_points, companion_points;
+	std::atomic<uint64_t> boxes_until{0};
 	int framed_for = -1;
 	int stands_for = -1; // the animation its box was measured in (0.9.0)
 	// 0.9.0: a companion beside it (companion.hpp): a pet of its own file,
@@ -2921,6 +2930,7 @@ struct FaceAvatar {
 		if (!sorted)
 			return;
 		companion_box = companion_rig->rest_bounds_in(clips[CLIP_IDLE].index);
+		companion_points = companion_rig->rest_points();
 		std::lock_guard<std::mutex> l(state_lock);
 		CompanionState &st = companion_state;
 		st.file = companion_path;
@@ -3157,6 +3167,7 @@ struct FaceAvatar {
 		if (rig && key == rig_key && stands_for != ro.animation && !staying) {
 			// As it stands in that one (its first moment).
 			stands3d = rig->rest_bounds_in(ro.animation);
+			stands_points = rig->rest_points();
 			stands_for = ro.animation;
 			framed_for = -1;
 		}
@@ -3164,6 +3175,7 @@ struct FaceAvatar {
 			rig = std::make_unique<Rig>(model_now, ro);
 			rig_key = key;
 			stands3d = rig->rest_bounds();
+			stands_points = rig->rest_points();
 			stands_for = ro.animation;
 			framed_for = -1;
 			if (stay_idle_now >= 0)
@@ -3552,12 +3564,15 @@ struct FaceAvatar {
 				state3d.x = (wear && mirror ? -sx : sx) * 0.5f * v.w + 0.5f * v.w;
 				state3d.y = -sy * 0.5f * v.h + 0.5f * v.h;
 			}
-			// 0.13.0: the boxes round it and its companion, as drawn.
-			state3d.seen = tex != nullptr && box_in_picture(f.place, m.low, m.high, f.view, f.fov, aspect,
-									 wear && mirror, state3d.box);
-			companion_state.seen = companion_state.drawn &&
-					       box_in_picture(companion_at, companion_box.low, companion_box.high, f.view,
-							      f.fov, aspect, false, companion_state.box);
+			// 0.13.0: the boxes round it and its companion, as drawn -
+			// while FaceGetState asks for them.
+			const bool boxes = os_gettime_ns() < boxes_until.load();
+			state3d.seen = boxes && tex != nullptr &&
+				       box_in_picture(f.place, stands_points, f.view, f.fov, aspect, wear && mirror,
+						      state3d.box);
+			companion_state.seen = boxes && companion_state.drawn &&
+					       box_in_picture(companion_at, companion_points, f.view, f.fov, aspect, false,
+							      companion_state.box);
 		}
 		{
 			std::lock_guard<std::mutex> l(state_lock);
@@ -8141,6 +8156,10 @@ json get_state(const json &data)
 	auto *f = static_cast<FaceAvatar *>(obs_obj_get_data(src));
 	if (f) // the page shows how the mic sounds: it listens a while
 		f->listen_for(LISTEN_NS);
+	// 0.13.0: where it and its companion are in the picture, worked out
+	// for a few seconds after it's asked for (DireBot's Place it page).
+	if (f && data.value("boxes", false))
+		f->boxes_until = os_gettime_ns() + 3'000'000'000ull;
 	json answer = f ? f->state(data.value("points", false)) : fail("It isn't ready yet.");
 	obs_source_release(src);
 	return answer;

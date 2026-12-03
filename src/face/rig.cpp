@@ -1428,12 +1428,20 @@ Bounds Rig::rest_bounds()
 	const std::vector<Part> &each = measured.empty() ? parts_ : measured;
 	Bounds b;
 	V3 lo{1e30f, 1e30f, 1e30f}, hi{-1e30f, -1e30f, -1e30f};
+	size_t all = 0, n = 0;
+	for (const Part &p : each)
+		all += p.pos.size();
+	const size_t every = std::max<size_t>(1, all / REST_POINTS);
+	rest_points_.clear();
+	rest_points_.reserve(std::min(all, REST_POINTS + 1));
 	for (const Part &p : each)
 		for (const V3 &v : p.pos)
 			if (std::isfinite(v.x + v.y + v.z)) {
 				lo = {std::min(lo.x, v.x), std::min(lo.y, v.y), std::min(lo.z, v.z)};
 				hi = {std::max(hi.x, v.x), std::max(hi.y, v.y), std::max(hi.z, v.z)};
 				b.found = true;
+				if (n++ % every == 0)
+					rest_points_.push_back(v);
 			}
 	if (b.found) {
 		b.low = lo;
