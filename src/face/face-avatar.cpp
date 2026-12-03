@@ -6228,7 +6228,7 @@ struct FaceAvatar {
 	// 0.9.0: its companion (companion.hpp), as DireBot's FaceReact asks:
 	//   {"do": "companion", "action": "come", "file": ..., "clips": {"come":
 	//    "", "idle": "", ...}, "place": {"size", "side", "made_for",
-	//    "distance", "forward", "turn"}, "follow": 0-1, "view": {"yaw",
+	//    "distance", "forward", "turn", "up" (0.13.0)}, "follow": 0-1, "view": {"yaw",
 	//    "pitch", "zoom", "x", "y"} or none, "instant": false}
 	//   {"action": "place", ...the same, nothing coming or going}
 	//   {"action": "go", "scared": false, "instant": false}
@@ -6267,6 +6267,7 @@ struct FaceAvatar {
 				p.distance = num(*pl, "distance", p.distance);
 				p.forward = num(*pl, "forward", p.forward);
 				p.turn = num(*pl, "turn", p.turn);
+				p.up = num(*pl, "up", p.up);
 				a.place = sensible_place(p);
 			}
 			if (data.contains("follow"))

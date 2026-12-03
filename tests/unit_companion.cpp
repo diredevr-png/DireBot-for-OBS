@@ -597,6 +597,18 @@ static void test_place()
 	placed_box(m, pet, lo, hi);
 	CHECK(near((lo.z + hi.z) / 2, 0.18f, 1e-4f));
 	CHECK(near(hi.y - lo.y, 1.8f, 1e-4f));
+	// 0.13.0: up off the floor (a dragon flying beside it), a share of the
+	// character's height - and below it.
+	p.up = 0.25f;
+	m = companion_place(pet, Quat{}, person, Quat{}, M4(), p);
+	placed_box(m, pet, lo, hi);
+	CHECK(near(lo.y, 0.25f * 1.8f, 1e-4f));
+	CHECK(near(hi.y - lo.y, 1.8f, 1e-4f));
+	p.up = -0.1f;
+	m = companion_place(pet, Quat{}, person, Quat{}, M4(), p);
+	placed_box(m, pet, lo, hi);
+	CHECK(near(lo.y, -0.18f, 1e-4f));
+	p.up = 0;
 	// Turned towards the character: its front (+z) turns towards +x on the
 	// picture's left, -x on its right.
 	p = CompanionPlace();
@@ -629,8 +641,12 @@ static void test_place()
 	odd.distance = 100;
 	odd.forward = -std::numeric_limits<float>::infinity();
 	odd.turn = 1000;
+	odd.up = std::numeric_limits<float>::quiet_NaN();
 	const CompanionPlace s = sensible_place(odd);
 	CHECK(s.size == 0.7f && s.side == -1 && s.made_for == 1 && s.distance == 3 && s.forward == 0 && s.turn == 180);
+	CHECK(s.up == 0);
+	odd.up = -50;
+	CHECK(sensible_place(odd).up == -3);
 	CHECK(sensible_place(CompanionPlace()).size == 0.7f);
 	odd.size = 99;
 	CHECK(sensible_place(odd).size == 3);

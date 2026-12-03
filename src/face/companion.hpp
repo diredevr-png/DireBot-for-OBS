@@ -151,9 +151,13 @@ struct CompanionPlace {
 	float distance = 0.32f, forward = 0;
 	// Turned (degrees) about its up: + towards the character.
 	float turn = 0;
+	// 0.13.0: up from the character's floor (- down below it), a share of
+	// the character's height - a dragon flying beside it, a bird on a
+	// shoulder's height.
+	float up = 0;
 };
 // Each kept sensible (size 0.05 to 3, sides -1 or 1, distance -3 to 3,
-// forward -3 to 3, turn -180 to 180).
+// forward -3 to 3, turn -180 to 180, up -3 to 3).
 CompanionPlace sensible_place(const CompanionPlace &p);
 
 // Its model -> the world: beside the character whose box as it stands is

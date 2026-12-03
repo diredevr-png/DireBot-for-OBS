@@ -177,6 +177,17 @@ def test_a_companion_comes_sits_is_patted_and_goes(run):
         print(f"the character's box: {mine['x'] * W:.1f}-{(mine['x'] + mine['w']) * W:.1f}; drawn {c0}-{c1}")
         assert mine["x"] * W <= c0 + 3 and (mine["x"] + mine["w"]) * W >= c1 - 3, mine
         assert mine["w"] * W < 1.3 * (c1 - c0) + 6, mine
+        # 0.13.0: up off the floor (a dragon flying beside it): drawn higher,
+        # the same size; then back down.
+        assert cue(do="companion", action="place", file=WOLF,
+                   place={"size": 0.7, "side": -1, "distance": 0.45, "up": 0.25})["ok"]
+        time.sleep(0.3)
+        up = boxes()["companion"]["on_screen"]
+        print(f"up 0.25: its box's top from {box['y']:.3f} to {up['y']:.3f}")
+        assert up["y"] < box["y"] - 0.05 and abs(up["h"] - box["h"]) < 0.1 * box["h"], (box, up)
+        assert cue(do="companion", action="place", file=WOLF, place={"size": 0.7, "side": -1, "distance": 0.45})["ok"]
+        time.sleep(0.3)
+        assert abs(boxes()["companion"]["on_screen"]["y"] - box["y"]) < 0.01
         beside = parts[1][0]
         answer = cue(do="companion", action="pet", count=3)
         assert answer["pets"], answer

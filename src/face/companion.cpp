@@ -488,6 +488,7 @@ CompanionPlace sensible_place(const CompanionPlace &p)
 	out.distance = kept(p.distance, -3, 3, 0.32f);
 	out.forward = kept(p.forward, -3, 3, 0);
 	out.turn = kept(p.turn, -180, 180, 0);
+	out.up = kept(p.up, -3, 3, 0);
 	return out;
 }
 
@@ -522,7 +523,7 @@ M4 companion_place(const Bounds &its_box, Quat its_facing, const Bounds &stands,
 	const float its_height = std::max(1e-6f, ih.y - il.y);
 	const V3 anchor{(il.x + ih.x) * 0.5f, il.y, (il.z + ih.z) * 0.5f};
 	const float k = p.size * height / its_height;
-	const V3 spot{(cl.x + ch.x) * 0.5f + p.side * p.distance * height, cl.y,
+	const V3 spot{(cl.x + ch.x) * 0.5f + p.side * p.distance * height, cl.y + p.up * height,
 		      (cl.z + ch.z) * 0.5f + p.forward * height};
 	const float D = 3.14159265f / 180;
 	// Turned towards the character on the side it's made for; then, on the
