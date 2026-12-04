@@ -442,6 +442,19 @@ static void test_holds()
 	CHECK(near(n.up_over(0.1f), 0.4f, 1e-4f));
 	CHECK(most_jump < 0.06f && most_up_jump < 0.02f);
 	CHECK(time_ok && all_sane && idle_under);
+	// Held again (its height dragged): on as it is - no fresh start, no
+	// fade - at its new up straight away.
+	float before_t = -1, after_t = -1;
+	amount_of(n, FLY, &before_t);
+	CHECK(p.hold(FLY, 2, nan, nan, 0.5f, 0.25f, true));
+	n = p.step(FRAME);
+	amount_of(n, FLY, &after_t);
+	CHECK(near(amount_of(n, FLY), 1, 1e-4f) && n.ups.size() == 1);
+	CHECK(near(after_t, std::fmod(before_t + FRAME, 2.0f), 1e-3f));
+	CHECK(near(n.up_over(0.1f), 0.25f, 1e-4f));
+	CHECK(p.hold(FLY, 2, nan, nan, 0.5f, 0.4f, true));
+	n = p.step(FRAME);
+	CHECK(near(n.up_over(0.1f), 0.4f, 1e-4f));
 	// Its own moves and pats over it.
 	CHECK(p.play(HOWL, 1));
 	CHECK(p.pet());

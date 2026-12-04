@@ -129,7 +129,9 @@ public:
 	// inside the animation: all of it). While it shows it goes `up` off the
 	// floor (a share of the character's height) if `has_up`, else its
 	// place's own. Another held already: this one comes in over it (straight
-	// from one to the other) and that one goes once it's all there. Its own moves and pats play over it; it goes on under a "go".
+	// from one to the other) and that one goes once it's all there. The one
+	// it holds again: held on as it is (no fresh start), at its new up. Its
+	// own moves and pats play over it; it goes on under a "go".
 	// False if it isn't out, or it's coming or going (or the animation has
 	// no length).
 	bool hold(int index, float length, float from, float to, float fade, float up, bool has_up);

@@ -324,6 +324,14 @@ bool CompanionPlayer::hold(int index, float length, float from, float to, float 
 		return false;
 	if (index < 0 || !(length > 0) || !std::isfinite(length))
 		return false;
+	const bool own_up = has_up && std::isfinite(up);
+	if (!held_.empty() && held_.back().way == HeldWay::Holding && held_.back().clip.index == index) {
+		// The one it holds, again (its height changed - dragged on DireBot's
+		// Place it page): held on as it is, at its new up.
+		held_.back().has_up = own_up;
+		held_.back().up = own_up ? std::max(-3.0f, std::min(3.0f, up)) : 0;
+		return true;
+	}
 	Held h;
 	h.clip.index = index;
 	h.clip.length = length;
@@ -332,8 +340,8 @@ bool CompanionPlayer::hold(int index, float length, float from, float to, float 
 	h.from = part ? from : 0;
 	h.to = part ? to : length;
 	h.fade = std::isfinite(fade) && fade > 0 ? std::min(fade, 5.0f) : ease_in_of(length);
-	h.has_up = has_up && std::isfinite(up);
-	h.up = h.has_up ? std::max(-3.0f, std::min(3.0f, up)) : 0;
+	h.has_up = own_up;
+	h.up = own_up ? std::max(-3.0f, std::min(3.0f, up)) : 0;
 	// The ones there stay as they are under it while it comes in (a cross
 	// fade straight from one to the other), and go once it's all there.
 	for (Held &o : held_)

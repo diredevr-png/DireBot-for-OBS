@@ -465,8 +465,9 @@ def test_a_companion_holds_a_move(run):
         # Its own moves still play over it.
         assert cue(do="companion", action="move", move="howl")["moves"]
         assert wait_for(lambda: comp()["moving"] == "", 3, 0.05), comp()
-        # Held again with an up: the whole of it off the floor (0.3 of the
-        # character's height), from the other straight to it.
+        # Held again with an up (dragged on DireBot's Place it page): held on
+        # as it is, the whole of it off the floor (0.3 of the character's
+        # height).
         assert cue(do="companion", action="hold", move="howl", up=0.3)["holds"]
         time.sleep(1.0)
         up_top, up_bottom = its_rows()
