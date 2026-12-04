@@ -346,10 +346,12 @@ bool CompanionPlayer::hold(int index, float length, float from, float to, float 
 	h.fade = std::isfinite(fade) && fade > 0 ? std::min(fade, 5.0f) : ease_in_of(length);
 	h.has_up = own_up;
 	h.up = own_up ? std::max(-3.0f, std::min(3.0f, up)) : 0;
-	// The ones there stay as they are under it while it comes in (a cross
-	// fade straight from one to the other), and go once it's all there.
+	// The one held there stays as it is under it while it comes in (a
+	// cross fade straight from one to the other), and goes once it's all
+	// there. One let go of plays on to its end as it was (a nap's waking
+	// never goes back to sleep under it), as one fading out fades.
 	for (Held &o : held_)
-		if (o.way != HeldWay::FadingOut) {
+		if (o.way == HeldWay::Holding) {
 			o.way = HeldWay::Under;
 			o.out_from = o.amount;
 		}

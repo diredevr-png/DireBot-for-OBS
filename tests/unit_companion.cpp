@@ -591,6 +591,44 @@ static void test_holds()
 		CHECK(q.holding() == -1 && q.step(FRAME).moves.size() == 1);
 	}
 
+	// A nap let go of (waking), then another held before it's up: its waking
+	// plays on to its end under the new one - never back to sleep.
+	{
+		CompanionPlayer q;
+		q.set_clips(wolf_clips());
+		q.come(true);
+		CHECK(q.hold(SLEEP, 6, 2, 4, nan, 0, false));
+		for (int f = 0; f < 60 * 5; f++)
+			q.step(FRAME);
+		CHECK(q.let_go());
+		for (int f = 0; f < 30; f++)
+			q.step(FRAME);
+		float t_before = -1;
+		amount_of(q.step(0), SLEEP, &t_before);
+		CHECK(t_before > 2);
+		CHECK(q.hold(FLY, 2, nan, nan, 0.5f, 0.4f, true));
+		float last_t = t_before, last_shows = -1, most_jump = 0;
+		bool forward = true;
+		for (int f = 0; f < 60 * 4; f++) {
+			const CompanionNow m = q.step(FRAME);
+			float t = -1;
+			if (amount_of(m, SLEEP, &t) > 0) {
+				forward = forward && t >= last_t && t - last_t <= FRAME * 1.01f;
+				last_t = t;
+			}
+			const float sh = shows(m, SLEEP);
+			if (last_shows >= 0)
+				most_jump = std::max(most_jump, std::fabs(sh - last_shows));
+			last_shows = sh;
+			CHECK(sane(m));
+		}
+		CHECK(forward);
+		CHECK(most_jump < 0.06f);
+		CHECK(last_t > t_before + 0.4f); // on, until the new one covers it all
+		const CompanionNow end = q.step(FRAME);
+		CHECK(amount_of(end, SLEEP) == 0 && near(amount_of(end, FLY), 1, 1e-4f));
+	}
+
 	// One held, then another: the second comes in over the first, which goes
 	// once it's all there.
 	CHECK(p.hold(FLY, 2, nan, nan, 0.5f, 0.4f, true));
