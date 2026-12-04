@@ -141,6 +141,9 @@ public:
 	bool let_go();
 	// The move it holds (its animation; not one let go of), -1 none.
 	int holding() const;
+	// Seconds until its held moves are all gone (let go: playing on or
+	// fading out; still held: -1).
+	float hold_left() const;
 	// Gone at once, nothing playing (a new file, say).
 	void reset();
 	CompanionNow step(float dt);

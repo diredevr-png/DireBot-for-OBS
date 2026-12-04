@@ -494,9 +494,11 @@ static void test_holds()
 	}
 	CHECK(looped_inside && near(amount_of(n, SLEEP), 1, 1e-4f));
 	CHECK(near(n.up_over(0.1f), 0.1f, 1e-6f)); // its place's own up
+	CHECK(p.hold_left() < 0); // held still
 	CHECK(p.let_go());
 	float t_wake = 0, t_end = 0;
 	amount_of(p.step(0), SLEEP, &t_wake);
+	const float said_left = p.hold_left();
 	frames = 0;
 	float most_t = 0;
 	while (frames < 60 * 5) {
@@ -511,6 +513,8 @@ static void test_holds()
 	// On through its waking to its end (no loop back), eased out at the end.
 	CHECK(t_end > 6 - 2 * FRAME && most_t <= 6);
 	CHECK(near(frames * FRAME, 6 - t_wake, 2 * FRAME));
+	CHECK(near(said_left, 6 - t_wake, 2 * FRAME));
+	CHECK(p.hold_left() == 0);
 	CHECK(p.holding() == -1 && n.moves.size() == 1);
 
 	// Going round a part (a nap: 2-4 s of 6): its end blends into its start

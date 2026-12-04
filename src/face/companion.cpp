@@ -391,6 +391,29 @@ int CompanionPlayer::holding() const
 	return !held_.empty() && held_.back().way == HeldWay::Holding ? held_.back().clip.index : -1;
 }
 
+float CompanionPlayer::hold_left() const
+{
+	float most = 0;
+	for (const Held &h : held_) {
+		float left = 0;
+		switch (h.way) {
+		case HeldWay::Holding:
+			return -1;
+		case HeldWay::PlayingOn:
+			// Round once more first if it was blending.
+			left = h.wrap ? (h.to - h.t) + (h.clip.length - h.from - h.blend) : h.clip.length - h.t;
+			break;
+		case HeldWay::FadingOut:
+			left = h.out_fade - h.out_age;
+			break;
+		case HeldWay::Under:
+			break;
+		}
+		most = std::max(most, left);
+	}
+	return std::max(0.0f, most);
+}
+
 void CompanionPlayer::step_holds(float dt)
 {
 	for (size_t i = 0; i < held_.size();) {

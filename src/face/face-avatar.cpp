@@ -6388,6 +6388,9 @@ struct FaceAvatar {
 			if (action == "hold" && want.empty()) {
 				std::lock_guard<std::mutex> l(companion_lock);
 				answer["let_go"] = companion_player.let_go();
+				// 0.14.0: how long until it's back to its sitting (a nap's
+				// waking plays on).
+				answer["left"] = std::max(0.0f, companion_player.hold_left());
 				return answer;
 			}
 			if (want.empty())

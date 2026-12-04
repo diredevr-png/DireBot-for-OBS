@@ -473,8 +473,10 @@ def test_a_companion_holds_a_move(run):
         up_top, up_bottom = its_rows()
         print(f"held up: {up_top}-{up_bottom}")
         assert up_bottom is not None and up_bottom < bottom - 20, (bottom, up_bottom)
-        # Let go: down again, on through the rest of it, then sitting.
-        assert cue(do="companion", action="hold", move="")["let_go"]
+        # Let go: down again, on through the rest of it (how long that is
+        # said), then sitting.
+        got = cue(do="companion", action="hold", move="")
+        assert got["let_go"] and 0 < got["left"] < 2.5, got
         assert wait_for(lambda: comp()["holding"] == "", 1, 0.02), comp()
         time.sleep(2.5)
         after_top, after_bottom = its_rows()
