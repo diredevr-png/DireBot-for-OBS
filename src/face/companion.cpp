@@ -325,11 +325,12 @@ bool CompanionPlayer::hold(int index, float length, float from, float to, float 
 	if (index < 0 || !(length > 0) || !std::isfinite(length))
 		return false;
 	const bool own_up = has_up && std::isfinite(up);
+	const float held_up = own_up ? kept(up, -3, 3, 0) : 0;
 	if (!held_.empty() && held_.back().way == HeldWay::Holding && held_.back().clip.index == index) {
 		// The one it holds, again (its height changed - dragged on DireBot's
 		// Place it page): held on as it is, at its new up.
 		held_.back().has_up = own_up;
-		held_.back().up = own_up ? std::max(-3.0f, std::min(3.0f, up)) : 0;
+		held_.back().up = held_up;
 		return true;
 	}
 	Held h;
@@ -345,7 +346,7 @@ bool CompanionPlayer::hold(int index, float length, float from, float to, float 
 	h.blend = part && (from > 0 || to < length) ? std::min(0.5f, 0.3f * (h.to - h.from)) : 0;
 	h.fade = std::isfinite(fade) && fade > 0 ? std::min(fade, 5.0f) : ease_in_of(length);
 	h.has_up = own_up;
-	h.up = own_up ? std::max(-3.0f, std::min(3.0f, up)) : 0;
+	h.up = held_up;
 	// The one held there stays as it is under it while it comes in (a
 	// cross fade straight from one to the other), and goes once it's all
 	// there. One let go of plays on to its end as it was (a nap's waking
