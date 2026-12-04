@@ -391,6 +391,172 @@ static void test_own_moves()
 	CHECK(p.play(HOWL, 4));
 }
 
+// 0.14.0: a move it holds in place of its sitting (a dragon flying, a pet
+// asleep) until it's let go - eased in and out, never jumping, its up off
+// the floor going with it.
+static void test_holds()
+{
+	const int FLY = 6, SLEEP = 7, HOWL = 5;
+	const float nan = std::nanf("");
+	CompanionPlayer p;
+	p.set_clips(wolf_clips());
+	CHECK(!p.hold(FLY, 2, nan, nan, 0.5f, 0.4f, true)); // not here
+	p.come();
+	p.step(FRAME);
+	CHECK(!p.hold(FLY, 2, nan, nan, 0.5f, 0.4f, true)); // still coming
+	p.come(true);
+	CHECK(!p.hold(-1, 2, nan, nan, 0.5f, 0, false) && !p.hold(FLY, 0, nan, nan, 0.5f, 0, false) &&
+	      !p.hold(FLY, nan, nan, nan, 0.5f, 0, false));
+	CHECK(!p.let_go()); // nothing held
+	CHECK(p.holding() == -1);
+	// Flying: all of it over and over, eased in over half a second, rising
+	// 0.4 of the character's height as it comes in.
+	CHECK(p.hold(FLY, 2, nan, nan, 0.5f, 0.4f, true));
+	CHECK(p.holding() == FLY);
+	CompanionNow n = p.step(0);
+	CHECK(n.hold == FLY && amount_of(n, FLY) == 0 && near(n.up_over(0.1f), 0.1f, 1e-6f));
+	float last_shows = 0, most_jump = 0, last_up = 0.1f, most_up_jump = 0, t_last = -1;
+	bool time_ok = true, all_sane = true, idle_under = true;
+	for (int f = 0; f < 60 * 7; f++) {
+		n = p.step(FRAME);
+		float t = 0;
+		const float a = amount_of(n, FLY, &t);
+		const float sh = shows(n, FLY);
+		most_jump = std::max(most_jump, std::fabs(sh - last_shows));
+		last_shows = sh;
+		const float up = n.up_over(0.1f);
+		most_up_jump = std::max(most_up_jump, std::fabs(up - last_up));
+		last_up = up;
+		if (a > 0) {
+			// On by a frame, or round its loop.
+			if (t_last >= 0 &&
+			    !(t >= t_last ? t - t_last <= FRAME * 1.01f : std::fabs(t - (t_last + FRAME - 2)) < FRAME * 0.02f))
+				time_ok = false;
+			t_last = t;
+			time_ok = time_ok && t >= 0 && t < 2;
+		}
+		all_sane = all_sane && sane(n);
+		idle_under = idle_under && near(amount_of(n, CLIP_IDLE), 1, 1e-6f);
+	}
+	CHECK(near(amount_of(n, FLY), 1, 1e-4f) && n.hold == FLY);
+	CHECK(near(n.up_over(0.1f), 0.4f, 1e-4f));
+	CHECK(most_jump < 0.06f && most_up_jump < 0.02f);
+	CHECK(time_ok && all_sane && idle_under);
+	// Its own moves and pats over it.
+	CHECK(p.play(HOWL, 1));
+	CHECK(p.pet());
+	n = p.step(FRAME);
+	CHECK(n.move == HOWL && n.petting && amount_of(n, FLY) > 0.99f);
+	// Let go: it fades out from now over its fade and comes back down.
+	for (int f = 0; f < 60 * 4; f++)
+		p.step(FRAME);
+	CHECK(p.let_go());
+	CHECK(!p.let_go() && p.holding() == -1);
+	last_shows = shows(p.step(0), FLY);
+	most_jump = 0;
+	int frames = 0;
+	while (frames < 60 * 3) {
+		n = p.step(FRAME);
+		frames++;
+		const float sh = shows(n, FLY);
+		most_jump = std::max(most_jump, std::fabs(sh - last_shows));
+		last_shows = sh;
+		if (amount_of(n, FLY) == 0)
+			break;
+	}
+	CHECK(near(frames * FRAME, 0.5f, 2 * FRAME));
+	CHECK(most_jump < 0.06f);
+	CHECK(n.hold == -1 && n.ups.empty() && near(n.up_over(0.1f), 0.1f, 1e-6f));
+
+	// A nap: lying down (0-2 s), asleep (2-4 s) over and over, waking (4-6 s)
+	// once it's let go - then back to sitting.
+	CHECK(p.hold(SLEEP, 6, 2, 4, nan, 0, false));
+	bool looped_inside = true;
+	for (int f = 0; f < 60 * 20; f++) {
+		n = p.step(FRAME);
+		float t = 0;
+		amount_of(n, SLEEP, &t);
+		if (f > 60 * 3)
+			looped_inside = looped_inside && t >= 2 - 1e-4f && t < 4;
+	}
+	CHECK(looped_inside && near(amount_of(n, SLEEP), 1, 1e-4f));
+	CHECK(near(n.up_over(0.1f), 0.1f, 1e-6f)); // its place's own up
+	CHECK(p.let_go());
+	float t_wake = 0, t_end = 0;
+	amount_of(p.step(0), SLEEP, &t_wake);
+	frames = 0;
+	float most_t = 0;
+	while (frames < 60 * 5) {
+		n = p.step(FRAME);
+		frames++;
+		float t = 0;
+		if (amount_of(n, SLEEP, &t) == 0)
+			break;
+		most_t = std::max(most_t, t);
+		t_end = t;
+	}
+	// On through its waking to its end (no loop back), eased out at the end.
+	CHECK(t_end > 6 - 2 * FRAME && most_t <= 6);
+	CHECK(near(frames * FRAME, 6 - t_wake, 2 * FRAME));
+	CHECK(p.holding() == -1 && n.moves.size() == 1);
+
+	// One held, then another: the second comes in over the first, which goes
+	// once it's all there.
+	CHECK(p.hold(FLY, 2, nan, nan, 0.5f, 0.4f, true));
+	for (int f = 0; f < 60; f++)
+		p.step(FRAME);
+	CHECK(p.hold(SLEEP, 6, 2, 4, 0.5f, 0, true));
+	CHECK(p.holding() == SLEEP);
+	last_shows = 1;
+	float last_sleep = 0, most_sleep_jump = 0;
+	most_jump = 0;
+	last_up = 0.4f;
+	most_up_jump = 0;
+	for (int f = 0; f < 60; f++) {
+		n = p.step(FRAME);
+		const float sh = shows(n, FLY), ss = shows(n, SLEEP);
+		most_jump = std::max(most_jump, std::fabs(sh - last_shows));
+		most_sleep_jump = std::max(most_sleep_jump, std::fabs(ss - last_sleep));
+		last_shows = sh;
+		last_sleep = ss;
+		const float up = n.up_over(0.1f);
+		most_up_jump = std::max(most_up_jump, std::fabs(up - last_up));
+		last_up = up;
+	}
+	// Straight from one to the other: a smooth step's steepest over the fade.
+	CHECK(most_jump < 0.06f && most_sleep_jump < 0.06f && most_up_jump < 0.4f * 1.5f * FRAME / 0.5f + 1e-3f);
+	CHECK(amount_of(n, FLY) == 0 && near(amount_of(n, SLEEP), 1, 1e-4f));
+	CHECK(near(n.up_over(0.1f), 0, 1e-4f)); // its own up: on the floor
+	// Many at once: never more than a few kept.
+	for (int i = 0; i < 10; i++)
+		CHECK(p.hold(i % 2 ? FLY : SLEEP, 2, nan, nan, 0.5f, 0, false));
+	n = p.step(FRAME);
+	CHECK(n.ups.size() <= 4 && sane(n));
+	// Going while it holds: the go plays over it; once gone nothing's left,
+	// and it comes back sitting.
+	CHECK(p.go());
+	CHECK(!p.hold(FLY, 2, nan, nan, 0.5f, 0, false)); // going
+	n = p.step(FRAME);
+	CHECK(n.hold >= 0 && amount_of(n, CLIP_GO) > 0);
+	for (int f = 0; f < 60 * 4; f++)
+		n = p.step(FRAME);
+	CHECK(p.phase() == CompanionPhase::Away && n.moves.empty() && n.ups.empty() && n.hold == -1);
+	p.come(true);
+	n = p.step(FRAME);
+	CHECK(n.hold == -1 && amount_of(n, FLY) == 0 && amount_of(n, SLEEP) == 0);
+	// Odd numbers: no fade (as a move eases in), a part outside it (all of
+	// it), an up that isn't a number (its place's own).
+	CHECK(p.hold(FLY, 2, 1.5f, 9, nan, nan, true));
+	for (int f = 0; f < 60 * 5; f++)
+		n = p.step(FRAME);
+	float t = -1;
+	CHECK(near(amount_of(n, FLY, &t), 1, 1e-4f) && t >= 0 && t < 2 && sane(n));
+	CHECK(near(n.up_over(0.25f), 0.25f, 1e-6f));
+	// Sent off at once while it holds: gone, nothing held.
+	p.go(false, true);
+	CHECK(p.holding() == -1 && p.step(FRAME).moves.empty());
+}
+
 static void test_going()
 {
 	CompanionPlayer p;
@@ -896,6 +1062,7 @@ int main()
 	test_coming();
 	test_petting();
 	test_own_moves();
+	test_holds();
 	test_going();
 	test_changing_its_mind();
 	test_odd_numbers();

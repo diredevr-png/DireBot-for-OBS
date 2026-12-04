@@ -78,11 +78,22 @@ struct CompanionNow {
 	bool busy = false;    // coming or going
 	bool petting = false; // its "pet" playing
 	int move = -1;        // one of its own moves playing (its animation), -1 none
+	int hold = -1;        // 0.14.0: the move it holds (its animation), -1 none
 	// The camera's: on while it's here (from when it starts to come), off
 	// once it's leaving (half way through its "go"; on still if it's to
 	// come back).
 	bool camera = false;
 	std::vector<MoveNow> moves;
+	// 0.14.0: its held moves as much as each shows (oldest first) and the
+	// up each wants (`own`: else its place's own).
+	struct Up {
+		float amount = 0, up = 0;
+		bool own = false;
+	};
+	std::vector<Up> ups;
+	// Its up off the floor this frame, over its place's own (`base`): each
+	// held move takes it that much of the way to its own.
+	float up_over(float base) const;
 };
 
 // Its comings and goings: pure logic, stepped frame by frame.
@@ -111,6 +122,23 @@ public:
 	bool play(int index, float length);
 	// The one of its own moves playing (its animation), -1 none.
 	int playing() const { return moving_ ? move_.index : -1; }
+	// 0.14.0: one of its own animations held in place of its sitting (a
+	// dragon flying, a pet asleep) until it's let go: eased in over its idle
+	// over `fade` seconds (not finite or 0: as a move eases in), played to
+	// `to`, then from `from` to `to` over and over (a part that isn't
+	// inside the animation: all of it). While it shows it goes `up` off the
+	// floor (a share of the character's height) if `has_up`, else its
+	// place's own. Another held already: this one comes in over it (straight
+	// from one to the other) and that one goes once it's all there. Its own moves and pats play over it; it goes on under a "go".
+	// False if it isn't out, or it's coming or going (or the animation has
+	// no length).
+	bool hold(int index, float length, float from, float to, float fade, float up, bool has_up);
+	// The move it holds let go of: one held to its end (a flight) fades out
+	// from now over its fade; one with more after its part (a nap's waking)
+	// plays on to its end, eased out as a move. False if it holds none.
+	bool let_go();
+	// The move it holds (its animation; not one let go of), -1 none.
+	int holding() const;
 	// Gone at once, nothing playing (a new file, say).
 	void reset();
 	CompanionNow step(float dt);
@@ -121,6 +149,7 @@ public:
 private:
 	void moves(CompanionNow &out) const;
 	void step_move(float dt);
+	void step_holds(float dt);
 	void start_coming();
 	void start_going(bool scared);
 	CompanionClips clips_;
@@ -135,6 +164,20 @@ private:
 	float move_t_ = 0;
 	// Asked while busy: comes back once gone, goes once here (scared?).
 	bool come_after_ = false, go_after_ = false, go_scared_ = false;
+	// 0.14.0: its held moves, oldest first; the last one held unless it's
+	// been let go of, the ones before it under it as it comes in (or fading
+	// out).
+	enum class HeldWay { Holding, PlayingOn, Under, FadingOut };
+	struct Held {
+		CompanionClip clip;
+		float from = 0, to = 0, fade = 0.3f, up = 0;
+		bool has_up = false;
+		HeldWay way = HeldWay::Holding;
+		float t = 0, age = 0;
+		float out_age = 0, out_from = 1, out_fade = 0.3f; // fading out (or under: kept at out_from)
+		float amount = 0;                                 // this step's
+	};
+	std::vector<Held> held_;
 };
 
 // Where it goes beside the character, as DireBot sets it.

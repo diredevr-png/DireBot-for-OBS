@@ -399,6 +399,96 @@ def test_a_companions_own_move(run):
         c.disconnect()
 
 
+def test_a_companion_holds_a_move(run):
+    """0.14.0: one of its own animations held in place of its sitting (a
+    dragon flying, a pet asleep) until it's let go - its part over and over,
+    up off the floor while it shows if asked, its size as it sits - and let
+    go, on through the rest of it and back to sitting."""
+    camera = os.path.join(run.home, "camera.png")
+    if not os.path.exists(camera):
+        camera_picture(camera)
+    howler = os.path.join(run.home, "wolf-howl.glb")
+    with_animation(WOLF, howler, "howl", "head", "translation", [0, 0.4, 1.6, 2.0],
+                   [0, 0.62, 0.12, 0, 0.97, 0.05, 0, 0.97, 0.05, 0, 0.62, 0.12])
+    settings = {"source": "Hold camera", "width": W, "height": H, "size": 60, "framing": "whole",
+                "model": RIDER, "animation": "idle", "mirror": False, "smoothing": 100, "follow_move": 0,
+                "follow_grow": 0, "follow_tilt": 0, "bend": 0, "body_follow": 0, "style": "drawn", **STILL}
+    c = obsws.ReqClient(host="127.0.0.1", port=run.ws_port, password="", timeout=10)
+
+    def st():
+        return vendor(c, "FaceGetState", {"source": "Hold"})
+
+    def comp():
+        return st()["companion"]
+
+    def cue(**data):
+        return vendor(c, "FaceReact", {"source": "Hold", **data})
+
+    def its_rows():
+        rows = screenshot(c, "Hold")
+        xs = columns(rows, 0, int(W * 0.42))
+        ys = [y for y in range(H) if any(drawn(rows[y][x]) for x in xs)] if xs else []
+        return (min(ys), max(ys)) if ys else (None, None)
+    try:
+        send(c, "CreateScene", {"sceneName": "Holds"})
+        send(c, "CreateInput", {"sceneName": "Holds", "inputName": "Hold camera",
+                                "inputKind": "image_source", "inputSettings": {"file": camera}})
+        send(c, "CreateInput", {"sceneName": "Holds", "inputName": "Hold",
+                                "inputKind": "direbot_face_avatar", "inputSettings": settings})
+        send(c, "SetCurrentProgramScene", {"sceneName": "Holds"})
+        assert wait_for(lambda: st()["model"]["shown"], 30, 0.2), st()
+        # Not here: not.
+        answer = cue(do="companion", action="hold", move="howl")
+        assert answer["ok"] and answer["holds"] is False and "isn't here" in answer["why"], answer
+        assert cue(do="companion", action="come", file=howler, instant=True,
+                   place={"size": 0.7, "side": -1, "distance": 0.45})["came"]
+        assert wait_for(lambda: comp()["loaded"] and comp()["phase"] == "out", 20, 0.05), comp()
+        assert comp()["holding"] == "", comp()
+        # Nothing held: nothing to let go of.
+        assert cue(do="companion", action="hold", move="")["let_go"] is False
+        answer = cue(do="companion", action="hold", move="yawn")
+        assert not answer["ok"] and "no animation called" in answer["error"], answer
+        time.sleep(0.5)
+        top, bottom = its_rows()
+        height = comp()["height"]
+        # Its head up the whole of its part (0.4 s to 1.6 s), held long after
+        # the 2 s it plays once, its size as it sits.
+        answer = cue(do="companion", action="hold", move="HOWL", **{"from": 0.4, "to": 1.6})
+        assert answer["ok"] and answer["holds"] and abs(answer["length"] - 2.0) < 0.01, answer
+        assert wait_for(lambda: comp()["holding"] == "howl", 1, 0.02), comp()
+        time.sleep(3.5)
+        held_top, held_bottom = its_rows()
+        print(f"sitting {top}-{bottom}, holding {held_top}-{held_bottom}")
+        assert held_top is not None and held_top < top - 8, (top, held_top)
+        assert abs(held_bottom - bottom) <= 3, (bottom, held_bottom)
+        assert comp()["holding"] == "howl" and abs(comp()["height"] - height) < 1e-3, comp()
+        # Its own moves still play over it.
+        assert cue(do="companion", action="move", move="howl")["moves"]
+        assert wait_for(lambda: comp()["moving"] == "", 3, 0.05), comp()
+        # Held again with an up: the whole of it off the floor (0.3 of the
+        # character's height), from the other straight to it.
+        assert cue(do="companion", action="hold", move="howl", up=0.3)["holds"]
+        time.sleep(1.0)
+        up_top, up_bottom = its_rows()
+        print(f"held up: {up_top}-{up_bottom}")
+        assert up_bottom is not None and up_bottom < bottom - 20, (bottom, up_bottom)
+        # Let go: down again, on through the rest of it, then sitting.
+        assert cue(do="companion", action="hold", move="")["let_go"]
+        assert wait_for(lambda: comp()["holding"] == "", 1, 0.02), comp()
+        time.sleep(2.5)
+        after_top, after_bottom = its_rows()
+        assert abs(after_top - top) <= 3 and abs(after_bottom - bottom) <= 3, (top, bottom, after_top, after_bottom)
+        # Held and sent off: gone, nothing held when it's back.
+        assert cue(do="companion", action="hold", move="howl")["holds"]
+        assert cue(do="companion", action="go", instant=True)["went"]
+        assert cue(do="companion", action="come", file=howler, instant=True)["came"]
+        assert wait_for(lambda: comp()["phase"] == "out", 5, 0.05), comp()
+        assert comp()["holding"] == "", comp()
+        send(c, "RemoveInput", {"inputName": "Hold"})
+    finally:
+        c.disconnect()
+
+
 def with_shape_move(src, dst, marked):
     """A copy of a .glb whose one mesh has a shape - everything above 0.9
     of it lifted 0.35 - and a move "swell" whose track (glTF's "weights",

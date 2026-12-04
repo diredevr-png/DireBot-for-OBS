@@ -28,6 +28,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include <cstring>
 #include <deque>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -1551,6 +1552,7 @@ struct FaceAvatar {
 		CompanionPhase phase = CompanionPhase::Away;
 		bool busy = false, petting = false, patting = false, camera = false;
 		int move = -1;  // one of its own moves playing (its animation)
+		int hold = -1;  // 0.14.0: the move it holds (its animation)
 		float size = 0; // its height in the world, sitting (0 not drawn)
 		// 0.13.0: where it's drawn in the picture (box_in_picture), if seen.
 		bool seen = false;
@@ -3485,8 +3487,12 @@ struct FaceAvatar {
 			cd.look = false;
 			cd.expressions = false;
 			cd.breathe_whole = false;
+			// 0.14.0: up off the floor as its held moves have it (a dragon
+			// rising as it takes to the air).
+			CompanionPlace held_place = companion_shown.place;
+			held_place.up = companion_now.up_over(held_place.up);
 			cd.place = companion_place(companion_box, companion_facing(cm), stands3d, facing,
-						   companion_rest, companion_shown.place);
+						   companion_rest, held_place);
 			cd.upright = cd.place;
 			cd.has_upright = true;
 			cd.body = companion_now.moves;
@@ -5166,6 +5172,7 @@ struct FaceAvatar {
 		companion_state.busy = companion_now.busy;
 		companion_state.petting = companion_now.petting;
 		companion_state.move = companion_now.move;
+		companion_state.hold = companion_now.hold;
 		companion_state.patting = companion_hand_now.shown;
 		companion_state.camera = companion_now.camera;
 		stay_state.on = stay_on;
@@ -6245,6 +6252,11 @@ struct FaceAvatar {
 	//   {"action": "pet", "count": 5, "size": 1}
 	//   {"action": "move", "move": "howl"}: one of its own animations (any
 	//    case) played once over its sitting, while it's out.
+	//   0.14.0: {"action": "hold", "move": "fly", "from": 0, "to": 0,
+	//    "fade": 0, "up": 0.4}: one of its own animations held in place of
+	//    its sitting until it's let go ("move": ""): its part `from`-`to`
+	//    (seconds; none: all of it) over and over, eased in over `fade`
+	//    seconds, `up` off the floor while it shows (none: its place's).
 	//   {"action": "off"}: gone at once, its file let go of.
 	// OBS's UI thread.
 	json companion_to(const json &data)
@@ -6371,8 +6383,13 @@ struct FaceAvatar {
 			p.face = "";
 			companion_hand.pat(p);
 			answer["pets"] = true;
-		} else if (action == "move") {
+		} else if (action == "move" || action == "hold") {
 			const std::string want = str(data, "move");
+			if (action == "hold" && want.empty()) {
+				std::lock_guard<std::mutex> l(companion_lock);
+				answer["let_go"] = companion_player.let_go();
+				return answer;
+			}
 			if (want.empty())
 				return no("Which of the companion's animations? (\"move\": its name)");
 			// Its file's animations as the graphics thread loaded them
@@ -6392,7 +6409,7 @@ struct FaceAvatar {
 			const CompanionPhase phase = companion_player.phase();
 			if (phase == CompanionPhase::Away || companion_ask.file.empty() || !loaded ||
 			    loaded_file != companion_ask.file) {
-				answer["moves"] = false;
+				answer[action == "hold" ? "holds" : "moves"] = false;
 				answer["why"] = phase == CompanionPhase::Away
 							? "The companion isn't here - bring it first."
 							: "The companion is still loading.";
@@ -6412,6 +6429,21 @@ struct FaceAvatar {
 				}
 			if (index < 0)
 				return no("The companion has no animation called \"" + want + "\".");
+			if (action == "hold") {
+				const float nan = std::numeric_limits<float>::quiet_NaN();
+				const bool has_up = data.contains("up") && data["up"].is_number();
+				if (!companion_player.hold(index, lengths[index], num(data, "from", nan), num(data, "to", nan),
+							   num(data, "fade", 0), num(data, "up", 0), has_up)) {
+					answer["holds"] = false;
+					answer["why"] = phase != CompanionPhase::Out
+								? "The companion is still coming or going."
+								: "That animation has no length to play.";
+					return answer;
+				}
+				answer["holds"] = true;
+				answer["length"] = lengths[index];
+				return answer;
+			}
 			if (!companion_player.play(index, lengths[index])) {
 				answer["moves"] = false;
 				answer["why"] = phase != CompanionPhase::Out ? "The companion is still coming or going."
@@ -7071,6 +7103,9 @@ struct FaceAvatar {
 					       {"moving", cs.move >= 0 && cs.move < (int)cs.animations.size()
 								  ? cs.animations[cs.move]
 								  : ""},
+					       {"holding", cs.hold >= 0 && cs.hold < (int)cs.animations.size()
+								   ? cs.animations[cs.hold]
+								   : ""},
 					       {"patting", cs.patting},
 					       {"camera", cs.camera},
 					       {"height", r(cs.size, 1e4f)}};

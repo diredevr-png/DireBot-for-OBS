@@ -21,6 +21,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstddef>
 
 namespace direbot::face {
 
@@ -197,8 +198,10 @@ bool CompanionPlayer::come(bool instant)
 		t_ = 0;
 		idle_t_ = 0;
 		come_after_ = go_after_ = false;
-		if (!was_out)
+		if (!was_out) {
 			petting_ = pet_again_ = moving_ = false;
+			held_.clear();
+		}
 		return !was_out;
 	}
 	switch (phase_) {
@@ -229,6 +232,7 @@ void CompanionPlayer::start_coming()
 {
 	t_ = 0;
 	idle_t_ = 0;
+	held_.clear();
 	come_after_ = go_after_ = false;
 	if (clips_[CLIP_COME].index >= 0 && clips_[CLIP_COME].length > 0) {
 		phase_ = CompanionPhase::Coming;
@@ -314,6 +318,112 @@ bool CompanionPlayer::play(int index, float length)
 	return true;
 }
 
+bool CompanionPlayer::hold(int index, float length, float from, float to, float fade, float up, bool has_up)
+{
+	if (phase_ != CompanionPhase::Out || go_after_)
+		return false;
+	if (index < 0 || !(length > 0) || !std::isfinite(length))
+		return false;
+	Held h;
+	h.clip.index = index;
+	h.clip.length = length;
+	// Its part held over and over: inside it and some of it, else all of it.
+	const bool part = std::isfinite(from) && std::isfinite(to) && from >= 0 && to <= length && to - from >= 0.05f;
+	h.from = part ? from : 0;
+	h.to = part ? to : length;
+	h.fade = std::isfinite(fade) && fade > 0 ? std::min(fade, 5.0f) : ease_in_of(length);
+	h.has_up = has_up && std::isfinite(up);
+	h.up = h.has_up ? std::max(-3.0f, std::min(3.0f, up)) : 0;
+	// The ones there stay as they are under it while it comes in (a cross
+	// fade straight from one to the other), and go once it's all there.
+	for (Held &o : held_)
+		if (o.way != HeldWay::FadingOut) {
+			o.way = HeldWay::Under;
+			o.out_from = o.amount;
+		}
+	// Far more than can show at once: the oldest go.
+	while (held_.size() >= 4)
+		held_.erase(held_.begin());
+	held_.push_back(h);
+	return true;
+}
+
+bool CompanionPlayer::let_go()
+{
+	if (held_.empty() || held_.back().way != HeldWay::Holding)
+		return false;
+	Held &h = held_.back();
+	// The ones under it (still there while it came in) fade out with it.
+	for (Held &o : held_)
+		if (o.way == HeldWay::Under) {
+			o.way = HeldWay::FadingOut;
+			o.out_age = 0;
+			o.out_fade = h.fade;
+		}
+	if (h.to < h.clip.length - 1e-3f) {
+		// More after its part (waking): on to its end.
+		h.way = HeldWay::PlayingOn;
+	} else {
+		h.way = HeldWay::FadingOut;
+		h.out_age = 0;
+		h.out_from = h.amount;
+		h.out_fade = h.fade;
+	}
+	return true;
+}
+
+int CompanionPlayer::holding() const
+{
+	return !held_.empty() && held_.back().way == HeldWay::Holding ? held_.back().clip.index : -1;
+}
+
+void CompanionPlayer::step_holds(float dt)
+{
+	for (size_t i = 0; i < held_.size();) {
+		Held &h = held_[i];
+		const float L = h.clip.length;
+		h.age += dt;
+		h.t += dt;
+		bool done = false;
+		if (h.way == HeldWay::PlayingOn) {
+			done = h.t >= L;
+		} else if (h.t >= h.to) {
+			h.t = h.from + looped(h.t - h.from, h.to - h.from);
+		}
+		float k = smooth(h.age / std::max(1e-4f, h.fade));
+		if (h.way == HeldWay::PlayingOn) {
+			const float fo = ease_out_of(L);
+			if (h.t > L - fo)
+				k *= smooth((L - h.t) / std::max(1e-4f, fo));
+		} else if (h.way == HeldWay::Under) {
+			k = h.out_from;
+		} else if (h.way == HeldWay::FadingOut) {
+			h.out_age += dt;
+			k = h.out_from * (1 - smooth(h.out_age / std::max(1e-4f, h.out_fade)));
+			done = h.out_age >= h.out_fade;
+		}
+		h.amount = clamp01(k);
+		if (done)
+			held_.erase(held_.begin() + static_cast<std::ptrdiff_t>(i));
+		else
+			i++;
+	}
+	// What's under one that shows all the way doesn't show at all: gone.
+	for (size_t i = held_.size(); i-- > 1;)
+		if (held_[i].amount >= 1) {
+			held_.erase(held_.begin(), held_.begin() + static_cast<std::ptrdiff_t>(i));
+			break;
+		}
+}
+
+float CompanionNow::up_over(float base) const
+{
+	float up = std::isfinite(base) ? base : 0;
+	for (const Up &u : ups)
+		up += clamp01(u.amount) * ((u.own ? u.up : base) - up);
+	return up;
+}
+
 void CompanionPlayer::reset()
 {
 	phase_ = CompanionPhase::Away;
@@ -321,6 +431,7 @@ void CompanionPlayer::reset()
 	going_ = CLIP_GO;
 	petting_ = pet_again_ = moving_ = false;
 	come_after_ = go_after_ = go_scared_ = false;
+	held_.clear();
 }
 
 CompanionNow CompanionPlayer::step(float dt)
@@ -364,6 +475,7 @@ CompanionNow CompanionPlayer::step(float dt)
 					petting_ = false;
 			}
 			step_move(left);
+			step_holds(left);
 			if (t_ + left < L) {
 				t_ += left;
 				left = 0;
@@ -381,6 +493,7 @@ CompanionNow CompanionPlayer::step(float dt)
 		if (phase_ == CompanionPhase::Out) {
 			idle_t_ = looped(idle_t_ + left, clips_[CLIP_IDLE].length);
 			step_move(left);
+			step_holds(left);
 			if (petting_) {
 				pet_t_ += left;
 				const float L = clips_[CLIP_PET].length;
@@ -404,6 +517,14 @@ CompanionNow CompanionPlayer::step(float dt)
 	out.busy = phase_ == CompanionPhase::Coming || phase_ == CompanionPhase::Going;
 	out.petting = petting_;
 	out.move = moving_ ? move_.index : -1;
+	out.hold = holding();
+	for (const Held &h : held_) {
+		CompanionNow::Up u;
+		u.amount = h.amount;
+		u.up = h.up;
+		u.own = h.has_up;
+		out.ups.push_back(u);
+	}
 	out.camera = phase_ == CompanionPhase::Coming || phase_ == CompanionPhase::Out ||
 		     (phase_ == CompanionPhase::Going && (come_after_ || t_ < clips_[going_].length * 0.5f));
 	moves(out);
@@ -446,6 +567,10 @@ void CompanionPlayer::moves(CompanionNow &out) const
 	case CompanionPhase::Out:
 	case CompanionPhase::Going: {
 		add(idle, idle_t_, 1);
+		// Its held moves in place of its sitting (oldest first), under
+		// its pats and its own moves.
+		for (const Held &h : held_)
+			add(h.clip, h.t, h.amount);
 		if (petting_) {
 			const CompanionClip &pet = clips_[CLIP_PET];
 			const float fi = ease_in_of(pet.length), fo = ease_out_of(pet.length);
