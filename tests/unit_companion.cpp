@@ -513,6 +513,80 @@ static void test_holds()
 	CHECK(near(frames * FRAME, 6 - t_wake, 2 * FRAME));
 	CHECK(p.holding() == -1 && n.moves.size() == 1);
 
+	// Going round a part (a nap: 2-4 s of 6): its end blends into its start
+	// - never a jump - and let go in the middle of that, once round more
+	// and on through its waking.
+	{
+		CompanionPlayer q;
+		q.set_clips(wolf_clips());
+		q.come(true);
+		CHECK(q.hold(SLEEP, 6, 2, 4, nan, 0, false));
+		// Where it is in its move: each layer of it as much as it shows.
+		auto where = [&](const CompanionNow &m, float &shown) {
+			float v = 0;
+			shown = 0;
+			for (size_t i = 0; i < m.moves.size(); i++)
+				if (m.moves[i].animation == SLEEP) {
+					float sh = m.moves[i].amount;
+					for (size_t j = i + 1; j < m.moves.size(); j++)
+						sh *= 1 - m.moves[j].amount;
+					v += sh * m.moves[i].time;
+					shown += sh;
+				}
+			return shown > 0 ? v / shown : 0;
+		};
+		float last = -1, most = 0;
+		bool two = false, in_blend = false;
+		for (int f = 0; f < 60 * 12; f++) {
+			const CompanionNow m = q.step(FRAME);
+			int layers = 0;
+			for (const MoveNow &mv : m.moves)
+				layers += mv.animation == SLEEP;
+			two = two || layers == 2;
+			in_blend = layers == 2;
+			float shown = 0;
+			const float v = where(m, shown);
+			if (f > 60 * 3 && shown > 0.999f) {
+				if (last >= 0)
+					most = std::max(most, std::fabs(v - last));
+				last = v;
+			}
+			CHECK(sane(m));
+		}
+		CHECK(two);
+		CHECK(most < 5 * FRAME);
+		// On until it's blending, then let go: once round, then waking.
+		int guard = 0;
+		while (!in_blend && guard++ < 600) {
+			const CompanionNow m = q.step(FRAME);
+			int layers = 0;
+			for (const MoveNow &mv : m.moves)
+				layers += mv.animation == SLEEP;
+			in_blend = layers == 2;
+		}
+		CHECK(in_blend);
+		CHECK(q.let_go());
+		most = 0;
+		last = -1;
+		float latest = 0;
+		for (int f = 0; f < 60 * 5; f++) {
+			const CompanionNow m = q.step(FRAME);
+			float shown = 0;
+			const float v = where(m, shown);
+			if (shown > 0.999f) {
+				if (last >= 0)
+					most = std::max(most, std::fabs(v - last));
+				last = v;
+				latest = v;
+			}
+			if (shown == 0)
+				break;
+		}
+		CHECK(most < 5 * FRAME);
+		CHECK(latest > 4.5f); // through its waking, not back round
+		CHECK(q.holding() == -1 && q.step(FRAME).moves.size() == 1);
+	}
+
 	// One held, then another: the second comes in over the first, which goes
 	// once it's all there.
 	CHECK(p.hold(FLY, 2, nan, nan, 0.5f, 0.4f, true));

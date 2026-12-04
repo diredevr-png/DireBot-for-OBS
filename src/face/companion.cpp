@@ -339,6 +339,10 @@ bool CompanionPlayer::hold(int index, float length, float from, float to, float 
 	const bool part = std::isfinite(from) && std::isfinite(to) && from >= 0 && to <= length && to - from >= 0.05f;
 	h.from = part ? from : 0;
 	h.to = part ? to : length;
+	// A part of it (a nap's sleeping) doesn't end as it starts: its last
+	// moments blend into its first ones as it goes round. All of it (a
+	// flight) is made to go round.
+	h.blend = part && (from > 0 || to < length) ? std::min(0.5f, 0.3f * (h.to - h.from)) : 0;
 	h.fade = std::isfinite(fade) && fade > 0 ? std::min(fade, 5.0f) : ease_in_of(length);
 	h.has_up = own_up;
 	h.up = own_up ? std::max(-3.0f, std::min(3.0f, up)) : 0;
@@ -369,8 +373,10 @@ bool CompanionPlayer::let_go()
 			o.out_fade = h.fade;
 		}
 	if (h.to < h.clip.length - 1e-3f) {
-		// More after its part (waking): on to its end.
+		// More after its part (waking): on to its end - once round first
+		// if it's blending its end into its start now.
 		h.way = HeldWay::PlayingOn;
+		h.wrap = h.blend > 0 && h.t > h.to - h.blend;
 	} else {
 		h.way = HeldWay::FadingOut;
 		h.out_age = 0;
@@ -393,10 +399,13 @@ void CompanionPlayer::step_holds(float dt)
 		h.age += dt;
 		h.t += dt;
 		bool done = false;
-		if (h.way == HeldWay::PlayingOn) {
+		if (h.way == HeldWay::PlayingOn && !h.wrap) {
 			done = h.t >= L;
 		} else if (h.t >= h.to) {
-			h.t = h.from + looped(h.t - h.from, h.to - h.from);
+			// Round again, from as far in as its blend went (its start's
+			// first moments were already showing).
+			h.t = h.from + h.blend + looped(h.t - h.to, std::max(1e-3f, h.to - h.from - h.blend));
+			h.wrap = false;
 		}
 		float k = smooth(h.age / std::max(1e-4f, h.fade));
 		if (h.way == HeldWay::PlayingOn) {
@@ -577,8 +586,20 @@ void CompanionPlayer::moves(CompanionNow &out) const
 		add(idle, idle_t_, 1);
 		// Its held moves in place of its sitting (oldest first), under
 		// its pats and its own moves.
-		for (const Held &h : held_)
-			add(h.clip, h.t, h.amount);
+		for (const Held &h : held_) {
+			const bool round = h.blend > 0 && h.t > h.to - h.blend &&
+					   (h.way != HeldWay::PlayingOn || h.wrap);
+			if (!round) {
+				add(h.clip, h.t, h.amount);
+				continue;
+			}
+			// Its end blending into its start (each over what's under it
+			// as much as it shows: a over everything, split 1-s : s).
+			const float s = smooth((h.t - (h.to - h.blend)) / h.blend);
+			const float a = h.amount, under = 1 - a * s;
+			add(h.clip, h.t, under > 1e-4f ? a * (1 - s) / under : 1.0f);
+			add(h.clip, h.from + (h.t - (h.to - h.blend)), a * s);
+		}
 		if (petting_) {
 			const CompanionClip &pet = clips_[CLIP_PET];
 			const float fi = ease_in_of(pet.length), fo = ease_out_of(pet.length);

@@ -177,6 +177,8 @@ private:
 		HeldWay way = HeldWay::Holding;
 		float t = 0, age = 0;
 		float out_age = 0, out_from = 1, out_fade = 0.3f; // fading out (or under: kept at out_from)
+		float blend = 0;   // a part's end blended into its start over this long
+		bool wrap = false; // let go mid-blend: round once more, then on
 		float amount = 0;                                 // this step's
 	};
 	std::vector<Held> held_;
