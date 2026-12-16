@@ -2063,7 +2063,7 @@ class SlowSite:
 
 
 def test_stop_while_a_site_is_still_answering(obs):
-    """(0.14.1) Stop pressed before a site has answered: OBS's own stop
+    """(1.0) Stop pressed before a site has answered: OBS's own stop
     does nothing then, and the stream went live anyway. It answers at once,
     the place ends up off, and it stays off. (A site that never answers at
     all takes OBS about 35 seconds to give up on.)"""
@@ -2109,7 +2109,7 @@ def test_stop_while_a_site_is_still_answering(obs):
 
 
 def test_move_slides_what_is_in_both_scenes(obs):
-    """(0.14.1) DireBot Move: a box that's in both scenes slides from its
+    """(1.0) DireBot Move: a box that's in both scenes slides from its
     old place to its new one (it used to fade out and in)."""
     module = [p for p in (os.path.join(obs.plugin, MODULE + ".dll"),
                           os.path.join(obs.plugin, "bin", "64bit", MODULE + ".dll"))
@@ -2128,7 +2128,7 @@ def test_closing_obs_leaves_nothing_behind(obs):
     posed on the graphics card, hair strands on it, gaming hands), with
     the add-on doing nothing, with a character with hair strands still in
     its scene, after recording three of them and taking them away, and
-    while a clean recording is still going (0.14.1: OBS used to hang)."""
+    while a clean recording is still going (1.0: OBS used to hang)."""
     left, said = {}, {}
     closed = obs.close()
     if not closed:

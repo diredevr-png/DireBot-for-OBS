@@ -86,7 +86,7 @@ the files go next to OBS's recordings, named after the source.
 
 **DireBot Move (0.3.0).** A scene transition: whatever is in both scenes
 slides and grows from where it was to where it is, everything else fades
-(0.14.1: it slides again - it had come down to a fade). Add it once in
+(1.0: it slides again - it had come down to a fade). Add it once in
 OBS (the **+** under Scene Transitions → DireBot Move); DireBot's
 **Smooth** transition uses it.
 
