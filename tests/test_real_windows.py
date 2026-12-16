@@ -2001,10 +2001,11 @@ def hair_recorded(o, c):
 
 
 class SlowSite:
-    """A streaming site on this PC that takes `wait` seconds to answer."""
+    """A streaming site on this PC that takes `wait` seconds to answer, and
+    then takes the stream like a real one (RTMP, as little as OBS needs)."""
 
     def __init__(self, wait):
-        self.wait, self.connected, self.went_live = wait, False, False
+        self.wait, self.connected = wait, False
         self.door = socket.create_server(("127.0.0.1", 0))
         self.server = "rtmp://127.0.0.1:%d/live" % self.door.getsockname()[1]
         threading.Thread(target=self._open, daemon=True).start()
@@ -2026,14 +2027,36 @@ class SlowSite:
             time.sleep(self.wait)
             line.sendall(b"\x03" + bytes(1536) + heard[1:1537])
             heard = heard[1537:]
-            while b"connect" not in heard:
-                more = line.recv(65536)
-                if not more:
-                    return
-                heard += more
-            self.went_live = True
+
+            def words(text):
+                return struct.pack(">H", len(text)) + text
+
+            def answer(body, stream=0):
+                head = b"\x03\0\0\0" + struct.pack(">I", len(body))[1:] + b"\x14" + struct.pack("<I", stream)
+                line.sendall(head + b"\xc3".join(body[i:i + 128] for i in range(0, len(body), 128)))
+
+            def hear(word, more=0):
+                nonlocal heard
+                while word not in heard or len(heard) < heard.index(word) + len(word) + more:
+                    heard += line.recv(65536) or self._gone()
+                return heard.index(word) + len(word)
+            number, ends = b"\0" + struct.pack(">d", 1), b"\0\0\x09"
+            hear(b"connect")
+            answer(b"\x02" + words(b"_result") + number + b"\x05\x03" + words(b"code") + b"\x02" +
+                   words(b"NetConnection.Connect.Success") + ends)
+            at = hear(b"createStream", 9)
+            answer(b"\x02" + words(b"_result") + heard[at:at + 9] + b"\x05" + number)
+            hear(b"publish")
+            answer(b"\x02" + words(b"onStatus") + b"\0" + bytes(8) + b"\x05\x03" + words(b"level") + b"\x02" +
+                   words(b"status") + words(b"code") + b"\x02" + words(b"NetStream.Publish.Start") + ends, 1)
+            while line.recv(65536):
+                pass
         except OSError:
             pass
+
+    @staticmethod
+    def _gone():
+        raise ConnectionError("it hung up")
 
     def close(self):
         self.door.close()
@@ -2042,7 +2065,8 @@ class SlowSite:
 def test_stop_while_a_site_is_still_answering(obs):
     """(0.14.1) Stop pressed before a site has answered: OBS's own stop
     does nothing then, and the stream went live anyway. It answers at once,
-    the place ends up off, and it stays off."""
+    the place ends up off, and it stays off. (A site that never answers at
+    all takes OBS about 35 seconds to give up on.)"""
     site = SlowSite(wait=5)
     c = obs.client()
 
