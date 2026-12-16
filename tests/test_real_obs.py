@@ -595,6 +595,10 @@ def check_page_clicks(c, scene, browser_or_skip):
         pages.close()
 
 
+# (OBS's own Linux package closes as its browser takes the click. DireBot
+# only clicks on Windows, where test_real_windows.py does this for real.)
+@pytest.mark.skipif(not os.environ.get("DIREBOT_OBS_CLICK"),
+                    reason="closes OBS's own Linux package (DIREBOT_OBS_CLICK=1 tries it)")
 def test_a_click_on_direbots_own_page(obs):
     c = obs.client()
     try:

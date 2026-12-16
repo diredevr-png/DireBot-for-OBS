@@ -29,6 +29,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include <filesystem>
 #include <fstream>
 #include <future>
+#include <new>
 #include <random>
 #include <string>
 
@@ -210,16 +211,22 @@ void ModelLoader::run()
 		auto pack = std::make_shared<ModelPack>();
 		pack->path = path;
 		if (!path.empty()) {
-			auto model = std::make_shared<Model>();
 			std::string problem;
-			if (load_model(path, *model, &problem, options)) {
-				pack->pictures = read_pictures(*model);
-				pack->model = model;
-			} else {
-				pack->problem = problem;
-				obs_log(LOG_WARNING, "DireBot Face Avatar: the 3D character didn't load: %s",
-					problem.c_str());
+			try {
+				auto model = std::make_shared<Model>();
+				if (load_model(path, *model, &problem, options)) {
+					pack->pictures = read_pictures(*model);
+					pack->model = model;
+				} else {
+					pack->problem = problem;
+				}
+			} catch (const std::bad_alloc &) {
+				pack->pictures.clear();
+				pack->problem = "it's too big to load";
 			}
+			if (!pack->model)
+				obs_log(LOG_WARNING, "DireBot Face Avatar: the 3D character didn't load: %s",
+					pack->problem.c_str());
 		}
 		std::lock_guard<std::mutex> l(lock_);
 		working_ = false;
@@ -293,7 +300,7 @@ void PropLoader::run()
 		auto pack = std::make_shared<PropPack>();
 		pack->path = path;
 		std::string problem;
-		{
+		try {
 			// The file as read is only needed here: made ready for the
 			// card (prop-mesh.hpp), then let go of.
 			Model model;
@@ -311,6 +318,9 @@ void PropLoader::run()
 			} else {
 				pack->problem = problem.empty() ? "it couldn't be read" : problem;
 			}
+		} catch (const std::bad_alloc &) {
+			pack->pictures.clear();
+			pack->problem = "it's too big to load";
 		}
 		if (!pack->problem.empty())
 			obs_log(LOG_WARNING, "DireBot Face Avatar: a 3D thing didn't load: %s", pack->problem.c_str());

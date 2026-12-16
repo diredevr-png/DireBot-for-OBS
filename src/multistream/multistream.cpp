@@ -29,6 +29,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #include "../link/crypto.hpp"
 #include "../obs/keystore.hpp"
+#include "../obs/stop-output.hpp"
 
 namespace direbot::multistream {
 
@@ -301,6 +302,9 @@ struct Multistream::Runner {
 		auto *r = static_cast<Runner *>(param);
 		{
 			std::lock_guard<std::mutex> l(r->lock);
+			// Stopped while it was still connecting: it stops now.
+			if (r->state == State::Stopping)
+				return;
 			r->state = State::Sending;
 			r->since_ns = os_gettime_ns();
 			r->code = 0;
@@ -382,6 +386,7 @@ struct Multistream::Runner {
 	// Let go of the output, then the service it points at.
 	void release()
 	{
+		obs::wait_for_stop(output);
 		hook(false);
 		if (output && obs_output_active(output))
 			obs_output_force_stop(output);
@@ -511,10 +516,10 @@ void Multistream::unload(bool force)
 				std::lock_guard<std::mutex> l(r.lock);
 				r.by_you = true;
 			}
-			if (force)
+			if (!force)
+				obs::stop_output(r.output);
+			else if (!obs::wait_for_stop(r.output))
 				obs_output_force_stop(r.output);
-			else
-				obs_output_stop(r.output);
 		}
 	}
 	if (force) {
@@ -877,10 +882,7 @@ bool Multistream::stop_place(const std::string &id, bool now)
 		r->state = State::Stopping;
 		r->by_you = true;
 	}
-	if (now)
-		obs_output_force_stop(r->output);
-	else
-		obs_output_stop(r->output);
+	obs::stop_output(r->output, now);
 	return true;
 }
 

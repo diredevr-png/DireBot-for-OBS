@@ -25,6 +25,7 @@ import socket
 import struct
 import subprocess
 import sys
+import threading
 import time
 import zipfile
 
@@ -1876,6 +1877,22 @@ def test_gaming_hands_read_this_pc(obs):
         c.disconnect()
 
 
+def clean_recording(o, c):
+    """A clean recording of one source, still going when OBS closes."""
+    picture = os.path.join(o.home, "camera.png")
+    camera_picture(picture)
+    c.send("SetRecordDirectory", {"recordDirectory": o.home}, raw=True)
+    scene = c.send("GetSceneList", raw=True)["currentProgramSceneName"]
+    c.send("CreateInput", {"sceneName": scene, "inputName": "Clean", "inputKind": "image_source",
+                           "inputSettings": {"file": picture}}, raw=True)
+    time.sleep(1)
+    assert vendor(c, "RecordSetOptions", {"options": {"when": "button", "picks": [{"source": "Clean"}]}})["ok"]
+    answer = vendor(c, "RecordStart")
+    assert answer["ok"], (answer, o.log())
+    assert wait_for(lambda: [r["recording"] for r in vendor(c, "RecordGetState")["running"]] == [True], 20, 0.2), o.log()
+    time.sleep(3)
+
+
 def leaks(log):
     """How many things OBS's log says were never given back (None: it
     doesn't say - OBS didn't close in order)."""
@@ -1983,6 +2000,99 @@ def hair_recorded(o, c):
     time.sleep(2)
 
 
+class SlowSite:
+    """A streaming site on this PC that takes `wait` seconds to answer."""
+
+    def __init__(self, wait):
+        self.wait, self.connected, self.went_live = wait, False, False
+        self.door = socket.create_server(("127.0.0.1", 0))
+        self.server = "rtmp://127.0.0.1:%d/live" % self.door.getsockname()[1]
+        threading.Thread(target=self._open, daemon=True).start()
+
+    def _open(self):
+        while True:
+            try:
+                line = self.door.accept()[0]
+            except OSError:
+                return      # (closed)
+            threading.Thread(target=self._talk, args=(line,), daemon=True).start()
+
+    def _talk(self, line):
+        try:
+            heard = b""
+            while len(heard) < 1537:        # RTMP's hello
+                heard += line.recv(65536)
+            self.connected = True
+            time.sleep(self.wait)
+            line.sendall(b"\x03" + bytes(1536) + heard[1:1537])
+            heard = heard[1537:]
+            while b"connect" not in heard:
+                more = line.recv(65536)
+                if not more:
+                    return
+                heard += more
+            self.went_live = True
+        except OSError:
+            pass
+
+    def close(self):
+        self.door.close()
+
+
+def test_stop_while_a_site_is_still_answering(obs):
+    """(0.14.1) Stop pressed before a site has answered: OBS's own stop
+    does nothing then, and the stream went live anyway. It answers at once,
+    the place ends up off, and it stays off."""
+    site = SlowSite(wait=5)
+    c = obs.client()
+
+    def profile(name, request="SetCurrentProfile"):
+        c.send(request, {"profileName": name}, raw=True)
+        assert wait_for(lambda: vendor(c, "GetMultistream")["profile"] == name, 20, 0.2), obs.log()
+
+    def state():
+        return vendor(c, "GetMultistream")["places"][0]["state"]
+    home = c.send("GetProfileList", raw=True)["currentProfileName"]
+    try:
+        profile("SlowSite", "CreateProfile")
+        profile(home)       # (OBS saves a profile as it leaves it: written while it's away)
+        with open(os.path.join(obs.config, "basic", "profiles", "SlowSite",
+                               "direbot-multistream.json"), "w") as f:
+            json.dump({"format": 1, "lighter": {"kbps": 1200, "height": 360},
+                       "places": [{"id": "slow0001", "name": "Slow one", "site": "other",
+                                   "server": site.server, "key": "plain:NOTAKEY",
+                                   "video": "lighter", "with_stream": False,
+                                   "stop_with_stream": False}]}, f)
+        profile("SlowSite")
+        assert vendor(c, "MultistreamStart", {"id": "slow0001"})["ok"] is True, obs.log()
+        assert wait_for(lambda: site.connected, 20), obs.log()
+        pressed = time.time()
+        assert vendor(c, "MultistreamStop", {"id": "slow0001"})["ok"] is True
+        assert state() in ("stopping", "off")
+        assert time.time() - pressed < 2
+        assert wait_for(lambda: state() == "off", 30, 0.2), (state(), obs.log())
+        until = time.time() + 6     # (past when the site would have answered)
+        while time.time() < until:
+            assert state() == "off", obs.log()
+            time.sleep(0.3)
+    finally:
+        profile(home)
+        c.disconnect()
+        site.close()
+
+
+def test_move_slides_what_is_in_both_scenes(obs):
+    """(0.14.1) DireBot Move: a box that's in both scenes slides from its
+    old place to its new one (it used to fade out and in)."""
+    module = [p for p in (os.path.join(obs.plugin, MODULE + ".dll"),
+                          os.path.join(obs.plugin, "bin", "64bit", MODULE + ".dll"))
+              if os.path.exists(p)][0]
+    ran = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "move_in_obs.py"),
+                          ROOT, module, os.path.join(obs.plugin, "data")],
+                         capture_output=True, text=True, errors="replace", timeout=120)
+    assert "DireBot Move slides" in ran.stdout, ran.stdout[-3000:] + ran.stderr[-3000:]
+
+
 def test_closing_obs_leaves_nothing_behind(obs):
     """(After every test above: it closes their OBS.) Closed the way the X
     on its window closes it, OBS's log says how much was never given back.
@@ -1990,7 +2100,8 @@ def test_closing_obs_leaves_nothing_behind(obs):
     the tests above (the pictures, the phone, the tracker app, characters
     posed on the graphics card, hair strands on it, gaming hands), with
     the add-on doing nothing, with a character with hair strands still in
-    its scene, and after recording three of them and taking them away."""
+    its scene, after recording three of them and taking them away, and
+    while a clean recording is still going (0.14.1: OBS used to hang)."""
     left, said = {}, {}
     closed = obs.close()
     if not closed:
@@ -2030,6 +2141,7 @@ def test_closing_obs_leaves_nothing_behind(obs):
     session("the add-on, nothing made", doing=idle)
     session("hair kept till it closes", doing=hair_kept)
     session("hair recorded, then taken away", doing=hair_recorded)
+    session("closed in a clean recording", doing=clean_recording)
     print("\nLeft behind when OBS closes (how many things were never given back):")
     for name, n in left.items():
         print("  %-34s %s%s" % (name, n, "   " + said[name][:300] if name in said else ""))

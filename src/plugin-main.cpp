@@ -98,6 +98,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include "obs/link-file.hpp"
 #include "obs/meters.hpp"
 #include "obs/page-click.hpp"
+#include "obs/stop-output.hpp"
 #include "obs/usage.hpp"
 #include "obs/websocket.hpp"
 #include "record/record.hpp"
@@ -193,6 +194,7 @@ public:
 		usage_.stop();
 		record_.unload();
 		vertical_.unload();
+		obs::wait_for_stop();
 	}
 
 private:

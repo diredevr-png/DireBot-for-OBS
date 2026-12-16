@@ -85,9 +85,10 @@ choice is kept in `direbot-record.json` in the OBS profile folder, and
 the files go next to OBS's recordings, named after the source.
 
 **DireBot Move (0.3.0).** A scene transition: whatever is in both scenes
-slides and grows from where it was to where it is, everything else fades.
-Add it once in OBS (the **+** under Scene Transitions → DireBot Move);
-DireBot's **Smooth** transition uses it.
+slides and grows from where it was to where it is, everything else fades
+(0.14.1: it slides again - it had come down to a fade). Add it once in
+OBS (the **+** under Scene Transitions → DireBot Move); DireBot's
+**Smooth** transition uses it.
 
 **DireBot Blur (0.3.0).** A filter that blurs or pixelates a source
 (right-click it → Filters → **+** → DireBot Blur).

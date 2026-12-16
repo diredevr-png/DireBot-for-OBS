@@ -38,6 +38,8 @@ namespace {
 
 constexpr const char *OPTIONS_FILE = "direbot-record.json";
 constexpr uint64_t MS = 1'000'000;
+// How long a recording gets to finish its file.
+constexpr uint64_t FINISH_NS = 5000 * MS;
 
 const std::vector<std::string> REQUESTS = {"RecordGetState", "RecordSetOptions", "RecordStart", "RecordStop"};
 
@@ -416,6 +418,21 @@ void CleanRecordings::stop_all()
 	changed();
 }
 
+// Stopped, finished and let go, all before this comes back. While OBS still
+// draws: without it a file waits for a last picture that never comes, and
+// OBS hung as it closed (or kept the last profile's picture size).
+void CleanRecordings::let_go()
+{
+	stop_all();
+	const uint64_t until = os_gettime_ns() + FINISH_NS;
+	auto going = [](const Running &r) { return r.output && obs_output_active(r.output); };
+	while (std::any_of(running_.begin(), running_.end(), going) && os_gettime_ns() < until)
+		os_sleep_ms(20);
+	for (Running &r : running_)
+		release(r);
+	running_.clear();
+}
+
 void CleanRecordings::release(Running &r)
 {
 	if (r.output) {
@@ -483,8 +500,12 @@ void CleanRecordings::on_frontend(enum obs_frontend_event event, void *self)
 		c->loaded_ = true;
 		c->load_options();
 		break;
+	case OBS_FRONTEND_EVENT_PROFILE_CHANGING:
+		c->let_go();
+		break;
 	case OBS_FRONTEND_EVENT_PROFILE_CHANGED:
-		c->stop_all();
+		// (A new or renamed profile comes with no "changing" first.)
+		c->let_go();
 		c->load_options();
 		c->changed();
 		break;
@@ -507,8 +528,13 @@ void CleanRecordings::on_frontend(enum obs_frontend_event event, void *self)
 	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING:
 		c->stop_all();
 		break;
+	case OBS_FRONTEND_EVENT_SCRIPTING_SHUTDOWN:
+		c->closing_ = true;
+		c->let_go();
+		break;
 	case OBS_FRONTEND_EVENT_EXIT:
-		c->stop_all();
+		c->closing_ = true;
+		c->let_go();
 		// Now, while OBS's window still has its list.
 		obs_frontend_remove_event_callback(&CleanRecordings::on_frontend, c);
 		c->frontend_ = false;

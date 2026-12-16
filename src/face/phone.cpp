@@ -837,7 +837,7 @@ void PhoneLink::Impl::run()
 				state.shapes = look.shapes;
 				state.problem.clear();
 			}
-		} else if (ready < 0) {
+		} else if (ready != 0) {
 			std::this_thread::sleep_for(std::chrono::milliseconds(20));
 		}
 		// Gone quiet: your face is lost.

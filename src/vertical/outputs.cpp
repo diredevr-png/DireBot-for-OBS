@@ -31,6 +31,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #include "../obs/keystore.hpp"
 #include "../obs/recording.hpp"
+#include "../obs/stop-output.hpp"
 #include "rules.hpp"
 
 namespace direbot::vertical {
@@ -343,7 +344,7 @@ void Outputs::stop_streams(int slot)
 	// A stream still connecting stops too.
 	for (int i = 1; i <= Options::SLOTS; i++)
 		if ((!slot || i == slot) && stream_active(i))
-			obs_output_stop(streams_[i - 1].output);
+			obs::stop_output(streams_[i - 1].output);
 }
 
 std::string Outputs::start_record(video_t *video, const Options &options)
@@ -472,6 +473,7 @@ bool Outputs::record_paused() const
 void Outputs::release_stream(Stream &s, int slot)
 {
 	if (s.output) {
+		obs::wait_for_stop(s.output);
 		unwatch(s.output, slot);
 		obs_output_release(s.output);
 	}

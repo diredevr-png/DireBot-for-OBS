@@ -183,7 +183,8 @@ static void test_options()
 	// The file holds the keys locked, and comes back the same.
 	const json file = o.to_file();
 	CHECK(file["format"] == 1);
-	CHECK(file.dump().find(obs::keystore::lock("yt-SECRET-key")) != std::string::npos);
+	// (As it was locked: Windows locks the same key another way each time.)
+	CHECK(file.dump().find(o.places[0].key_locked) != std::string::npos);
 	const Options back = Options::from_file(file);
 	CHECK(back.to_file() == file);
 	std::string key;

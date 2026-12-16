@@ -94,6 +94,7 @@ private:
 	std::string start_all();
 	std::string start_one(const Pick &pick);
 	void stop_all();
+	void let_go();
 	void release(Running &r);
 	void tidy();
 	void changed();

@@ -855,6 +855,32 @@ static void test_vrm0_reading()
 	// VRM 0.x's z is the other way round.
 	CHECK(m.colliders.size() == 1 && near3(m.colliders[0].offset, {0, 0, -0.05f}, 1e-6f));
 
+	// Two swinging bones under one: each with all that's under it, in the
+	// file's order.
+	{
+		Person q = make_person(true);
+		const int side = q.b.node({{"name", "side"}, {"translation", {0.1f, 0, 0}}});
+		q.b.doc["nodes"][q.tail0]["children"].push_back(side);
+		Model two;
+		CHECK(load(q.b.glb(), two) && two.springs.size() == 1);
+		std::vector<int> order;
+		for (const SpringJoint &j : two.springs.at(0).joints)
+			order.push_back(j.node);
+		CHECK((order == std::vector<int>{q.tail0, q.tail1, q.tail2, side}));
+	}
+	// A line of 50,000 bones (no real character): read, and quickly.
+	{
+		Person q = make_person(true);
+		int last = q.tail2;
+		for (int i = 0; i < 50'000; i++) {
+			const int one = q.b.node({{"translation", {0, 0, -0.001f}}});
+			q.b.doc["nodes"][last]["children"] = {one};
+			last = one;
+		}
+		Model line;
+		CHECK(load(q.b.glb(), line) && line.springs.size() == 1 && line.springs[0].joints.size() == 50'003);
+	}
+
 	// Which sides show: MToon's culling (Unity's: 0 none, 1 its front, 2
 	// its back) over glTF's doubleSided; without it, glTF's.
 	{

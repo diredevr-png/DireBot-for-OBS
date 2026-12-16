@@ -1166,7 +1166,7 @@ void VmcLink::Impl::run(int port)
 				window_packets++;
 				state.packets++;
 			}
-		} else if (ready < 0) {
+		} else if (ready != 0) {
 			std::this_thread::sleep_for(std::chrono::milliseconds(20));
 		}
 		const double now = clock(), span = now - window;

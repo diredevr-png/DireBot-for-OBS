@@ -26,7 +26,6 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include <cmath>
 #include <cstring>
 #include <fstream>
-#include <functional>
 #include <limits>
 #include <set>
 
@@ -2175,10 +2174,19 @@ void read_vrm0(const json &doc, const json &vrm, Model &m)
 		base.radius = std::max(0.0f, num(g, "hitRadius", 0.02f));
 		// Each root bone and everything under it swings, each bone towards
 		// its first child (or a little past its end, for the last).
+		// (A list of what's next, not a call inside a call: a file with
+		// thousands of bones in one line ran out of stack, and closed OBS.)
 		std::vector<bool> seen(m.nodes.size(), false);
-		std::function<void(int)> add = [&](int n) {
+		std::vector<int> next;
+		const json &starts = list(g, "bones");
+		for (auto b = starts.rbegin(); b != starts.rend(); ++b)
+			if (b->is_number_integer())
+				next.push_back(b->get<int>());
+		while (!next.empty()) {
+			const int n = next.back();
+			next.pop_back();
 			if (n < 0 || n >= (int)m.nodes.size() || seen[n])
-				return;
+				continue;
 			seen[n] = true;
 			SpringJoint j = base;
 			j.node = n;
@@ -2193,12 +2201,8 @@ void read_vrm0(const json &doc, const json &vrm, Model &m)
 					j.tail = j.tail * (1 / node.s.x);
 			}
 			sp.joints.push_back(j);
-			for (int c : node.children)
-				add(c);
-		};
-		for (const json &b : list(g, "bones"))
-			if (b.is_number_integer())
-				add(b.get<int>());
+			next.insert(next.end(), node.children.rbegin(), node.children.rend());
+		}
 		if (!sp.joints.empty())
 			m.springs.push_back(sp);
 	}
@@ -2269,16 +2273,17 @@ void read_nodes(const json &doc, Model &m)
 			m.nodes[ci].parent = (int)i;
 			m.nodes[i].children.push_back(ci);
 		}
-	// No loops: every node reaches the top within as many steps as there
-	// are nodes.
-	for (size_t i = 0; i < m.nodes.size(); i++) {
-		int n = (int)i;
-		size_t steps = 0;
-		while (n >= 0 && steps++ <= m.nodes.size())
-			n = m.nodes[n].parent;
-		if (n >= 0)
-			fail("the file is damaged (its parts are joined in a loop)");
+	// No loops: with one parent each, every node is under one of the tops.
+	std::vector<int> reached;
+	for (size_t i = 0; i < m.nodes.size(); i++)
+		if (m.nodes[i].parent < 0)
+			reached.push_back((int)i);
+	for (size_t i = 0; i < reached.size(); i++) {
+		const std::vector<int> &under = m.nodes[reached[i]].children;
+		reached.insert(reached.end(), under.begin(), under.end());
 	}
+	if (reached.size() != m.nodes.size())
+		fail("the file is damaged (its parts are joined in a loop)");
 	const json &scenes = list(doc, "scenes");
 	const int scene = index_of(doc, "scene", 0);
 	if (scene >= 0 && scene < (int)scenes.size()) {

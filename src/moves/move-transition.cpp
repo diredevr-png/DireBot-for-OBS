@@ -52,6 +52,8 @@ struct Move {
 	// One reference to each source in `steps`, by key.
 	std::vector<obs_source_t *> held;
 	bool planned = false;
+	// The two scenes `steps` goes between.
+	obs_source_t *from = nullptr, *to = nullptr;
 
 	// Graphics thread only.
 	std::vector<gs_texrender_t *> renders;
@@ -100,6 +102,7 @@ void let_go(Move *m)
 		held.swap(m->held);
 		m->steps.clear();
 		m->planned = false;
+		m->from = m->to = nullptr;
 	}
 	for (obs_source_t *s : held)
 		obs_source_release(s);
@@ -165,6 +168,7 @@ std::vector<Item> items_of(obs_source_t *scene_source, std::vector<obs_source_t 
 			if (!src || !w || !h)
 				return true;
 			matrix4 m;
+			obs_sceneitem_force_update_transform(item);
 			obs_sceneitem_get_draw_transform(item, &m);
 			obs_sceneitem_crop crop;
 			obs_sceneitem_get_crop(item, &crop);
@@ -189,12 +193,23 @@ std::vector<Item> items_of(obs_source_t *scene_source, std::vector<obs_source_t 
 	return g.items;
 }
 
-void transition_start(void *data)
+// OBS only sets scene B after transition_start, so the plan's made on the
+// graphics thread, at the first frame that has both.
+void make_plan(Move *m)
 {
-	auto *m = static_cast<Move *>(data);
-	let_go(m);
 	obs_source_t *a = obs_transition_get_source(m->context, OBS_TRANSITION_SOURCE_A);
 	obs_source_t *b = obs_transition_get_source(m->context, OBS_TRANSITION_SOURCE_B);
+	bool same;
+	{
+		std::lock_guard<std::mutex> l(m->lock);
+		same = a == m->from && b == m->to;
+	}
+	if (same || !b) {
+		obs_source_release(a);
+		obs_source_release(b);
+		return;
+	}
+	let_go(m);
 	std::vector<obs_source_t *> held;
 	const bool scenes = a && b && obs_scene_from_source(a) && obs_scene_from_source(b);
 	std::vector<Step> steps;
@@ -212,9 +227,16 @@ void transition_start(void *data)
 	obs_source_release(a);
 	obs_source_release(b);
 	std::lock_guard<std::mutex> l(m->lock);
+	m->from = a;
+	m->to = b;
 	m->steps = std::move(steps);
 	m->held = std::move(held);
 	m->planned = scenes;
+}
+
+void transition_start(void *data)
+{
+	let_go(static_cast<Move *>(data));
 }
 
 void transition_stop(void *data)
@@ -305,13 +327,17 @@ void video_render(void *data, gs_effect_t *)
 		obs_transition_video_render_direct(m->context, OBS_TRANSITION_SOURCE_B);
 		return;
 	}
+	const float time = obs_transition_get_time(m->context);
+	if (time < 1.0f)
+		make_plan(m);
 	std::unique_lock<std::mutex> l(m->lock);
-	if (!m->planned) {
+	// At the end too: only OBS's own render call ends a transition.
+	if (!m->planned || time >= 1.0f) {
 		l.unlock();
 		obs_transition_video_render(m->context, fade);
 		return;
 	}
-	const float t = ease(m->easing, obs_transition_get_time(m->context));
+	const float t = ease(m->easing, time);
 	size_t slot = 0;
 	for (const Step &step : m->steps) {
 		obs_source_t *src = held_source(m, step.key);
