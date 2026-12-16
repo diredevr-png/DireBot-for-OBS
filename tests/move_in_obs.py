@@ -17,6 +17,8 @@ BIN = os.path.join(ROOT, "bin", "64bit")
 WIDTH, HEIGHT = 640, 360
 
 os.add_dll_directory(BIN)
+# (OBS 31 only looks for an add-on's own needs beside it and on the PATH.)
+os.environ["PATH"] = BIN + os.pathsep + os.environ["PATH"]
 os.chdir(BIN)
 obs = C.CDLL(os.path.join(BIN, "obs.dll"))
 P, S, U32, INT, B, F = C.c_void_p, C.c_char_p, C.c_uint32, C.c_int, C.c_bool, C.c_float

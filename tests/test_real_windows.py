@@ -2062,9 +2062,12 @@ def test_stop_while_a_site_is_still_answering(obs):
                        "places": [{"id": "slow0001", "name": "Slow one", "site": "other",
                                    "server": site.server, "key": "plain:NOTAKEY",
                                    "video": "lighter", "with_stream": False,
-                                   "stop_with_stream": False}]}, f)
+                                   # (A picture and a sound track of its own: it
+                                   # starts without you live.)
+                                   "track": 2, "stop_with_stream": False}]}, f)
         profile("SlowSite")
-        assert vendor(c, "MultistreamStart", {"id": "slow0001"})["ok"] is True, obs.log()
+        answer = vendor(c, "MultistreamStart", {"id": "slow0001"})
+        assert answer["ok"] is True, (answer, obs.log())
         assert wait_for(lambda: site.connected, 20), obs.log()
         pressed = time.time()
         assert vendor(c, "MultistreamStop", {"id": "slow0001"})["ok"] is True
