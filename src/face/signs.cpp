@@ -376,7 +376,7 @@ void SignWatch::look_at_hands(const Body &body)
 			w.swings.push_back(clock_);
 		}
 		w.swings.erase(std::remove_if(w.swings.begin(), w.swings.end(),
-					      [&](float t) { return t < clock_ - WAVE_TIME; }),
+					      [&](double t) { return t < clock_ - WAVE_TIME; }),
 			       w.swings.end());
 		now.waving = (int)w.swings.size() >= WAVE_SWINGS;
 	}

@@ -450,15 +450,16 @@ public:
 private:
 	struct Cue {
 		std::string name;
-		float amount = 1, at = 0, length = 1;
-		float out_at = -1; // when it started easing out early (another took over)
+		float amount = 1, length = 1;
+		double at = 0;
+		double out_at = -1; // when it started easing out early (another took over)
 	};
 	// A move: built in, or the caller's (`id`).
 	struct Act {
 		BuiltIn builtin = BuiltIn::None;
 		int id = -1;
-		float at = 0, length = 1;
-		float out_at = -1;
+		float length = 1;
+		double at = 0, out_at = -1;
 	};
 	struct Item {
 		Throw t;
@@ -473,7 +474,8 @@ private:
 		// Stuck to it (Throw::stick) until `at` reaches `stuck_till`;
 		// `stuck_at`, when it stuck (for the oldest to go first).
 		bool stuck = false;
-		float stuck_till = 0, stuck_at = 0;
+		float stuck_till = 0;
+		double stuck_at = 0;
 		// Come off after being stuck: it falls as it was, not squashed
 		// again as if it had just hit.
 		bool came_off = false;
@@ -563,7 +565,7 @@ private:
 	void add_mark(const MarkItem &m);
 
 	uint32_t state_;
-	float time_ = 0;
+	double time_ = 0; // (a float stops counting after a few days open)
 	std::vector<Cue> faces_;
 	// The moves: the one on now last, the ones before it easing out.
 	std::vector<Act> acts_;
@@ -601,7 +603,8 @@ private:
 	// The squish (a spring after the head's give under the hand).
 	float squish_ = 0, squish_speed_ = 0;
 	struct Flash {
-		float x = 0, y = 0, at = 0, size = 0.6f;
+		float x = 0, y = 0, size = 0.6f;
+		double at = 0;
 	};
 	std::vector<Flash> flashes_;
 	std::vector<MarkItem> marks_;

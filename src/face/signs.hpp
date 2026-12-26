@@ -171,8 +171,8 @@ private:
 		float x = 0, extreme = 0; // where the hand is, in hand lengths, and its furthest this swing
 		float last_px = 0, size = 0;
 		int dir = 0;
-		std::vector<float> swings; // when each was (seconds)
-		float open_at = 0;         // when it was last open
+		std::vector<double> swings; // when each was (seconds)
+		double open_at = 0;         // when it was last open
 	};
 	struct Hand {
 		int sign = -1;
@@ -189,7 +189,7 @@ private:
 	std::vector<Track> tracks_;
 	Hand hands_[2];
 	SignsSeen seen_;
-	float clock_ = 0;
+	double clock_ = 0; // (a float stops counting after a few days open)
 	std::vector<SignFired> fired_;
 };
 

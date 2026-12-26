@@ -734,9 +734,13 @@ std::string Multistream::start_place(Place &p, bool by_hand)
 	if (closing_)
 		return "OBS is closing.";
 	tidy_runners();
-	if (Runner *r = runner(p.id))
-		if (r->now() != State::Stopped)
+	if (Runner *r = runner(p.id)) {
+		const State s = r->now();
+		if (s == State::Stopping)
+			return p.name + " is still ending your last stream. Start it again in a moment.";
+		if (s != State::Stopped)
 			return std::string(); // already going
+	}
 	if (!p.on)
 		return p.name + " is switched off in DireBot Multistream.";
 	std::string why = not_ready(p);

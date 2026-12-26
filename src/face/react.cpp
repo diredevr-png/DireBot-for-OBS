@@ -413,7 +413,7 @@ void React::face(const std::string &name, float seconds, float amount)
 	for (Cue &c : faces_) {
 		if (c.name == name && c.out_at < 0 && !name.empty()) {
 			// The same face again: on for `seconds` more from now.
-			c.length = std::max(c.length, time_ - c.at + seconds);
+			c.length = std::max(c.length, (float)(time_ - c.at) + seconds);
 			c.amount = amount;
 			continue;
 		}
@@ -1580,7 +1580,7 @@ ReactOut React::step(float dt, const ReactView &view)
 				      [&](const Flash &f) { return time_ - f.at >= FLASH_TIME; }),
 		       flashes_.end());
 	for (const Flash &f : flashes_) {
-		const float u = (time_ - f.at) / FLASH_TIME;
+		const float u = (float)(time_ - f.at) / FLASH_TIME;
 		Burst b;
 		b.x = f.x;
 		b.y = f.y;
@@ -1639,9 +1639,10 @@ ReactOut React::step(float dt, const ReactView &view)
 				    }),
 		     faces_.end());
 	for (const Cue &c : faces_) {
-		float w = smooth((time_ - c.at) / FACE_IN) * (1 - smooth((time_ - c.at - c.length) / FACE_OUT));
+		const float on = (float)(time_ - c.at);
+		float w = smooth(on / FACE_IN) * (1 - smooth((on - c.length) / FACE_OUT));
 		if (c.out_at >= 0)
-			w *= 1 - smooth((time_ - c.out_at) / TAKE_OVER);
+			w *= 1 - smooth((float)(time_ - c.out_at) / TAKE_OVER);
 		if (w * c.amount <= 0.001f)
 			continue;
 		// The same face twice (one easing out, one in): the more of the two.
@@ -1664,8 +1665,8 @@ ReactOut React::step(float dt, const ReactView &view)
 				   }),
 		    acts_.end());
 	for (const Act &a : acts_) {
-		const float u = time_ - a.at, L = a.length, p = clamp01(u / L);
-		const float take = a.out_at >= 0 ? 1 - smooth((time_ - a.out_at) / MOVE_TAKE_OVER) : 1.0f;
+		const float u = (float)(time_ - a.at), L = a.length, p = clamp01(u / L);
+		const float take = a.out_at >= 0 ? 1 - smooth((float)(time_ - a.out_at) / MOVE_TAKE_OVER) : 1.0f;
 		const float env = std::sin(PI_F * p); // 0 at both ends
 		float yaw = 0, pitch = 0, roll = 0, dx = 0, dy = 0;
 		switch (a.builtin) {

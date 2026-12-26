@@ -5517,7 +5517,6 @@ struct FaceAvatar {
 				    std::find(wanted_3d.begin(), wanted_3d.end(), game_files_now[i]) == wanted_3d.end())
 					wanted_3d.push_back(game_files_now[i]);
 			}
-		prop_loader.want(wanted_3d);
 		HandPlace place_now;
 		const json hp = json::parse(obs_data_get_string(settings, "react_hand_place"), nullptr, false);
 		if (hp.is_object()) {
@@ -5647,6 +5646,9 @@ struct FaceAvatar {
 			show_camera = obs_data_get_bool(settings, "show_camera");
 			worn_size = clampf((float)obs_data_get_int(settings, "worn_size") / 100.0f, 0.5f, 3.0f);
 		}
+		// Only now that the new lists are in: one loaded before then belonged
+		// to nothing yet, and was thrown away.
+		prop_loader.want(wanted_3d);
 		next_layers.clear();
 		// The 3D character.
 		Look3D l3;

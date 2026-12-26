@@ -485,7 +485,9 @@ json Vertical::do_request(const std::string &type, const json &data)
 	if (type == "VerticalStartStream") {
 		const int slot = number(data, "slot", 0);
 		const std::string problem = start_streams(slot);
-		streams_with_main_ = false;
+		// One started again while you're live still ends with your
+		// stream, when that's how you have it.
+		streams_with_main_ = options_.with_stream && obs_frontend_streaming_active();
 		json out = state();
 		if (!problem.empty() && !outputs_.streaming()) {
 			out["ok"] = false;
@@ -503,7 +505,7 @@ json Vertical::do_request(const std::string &type, const json &data)
 
 	if (type == "VerticalStartRecord") {
 		const std::string problem = start_record();
-		record_with_main_ = false;
+		record_with_main_ = options_.record_with_main && obs_frontend_recording_active();
 		if (!problem.empty())
 			return fail(problem);
 		return state();

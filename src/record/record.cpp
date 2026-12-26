@@ -513,7 +513,10 @@ void CleanRecordings::on_frontend(enum obs_frontend_event event, void *self)
 		if (c->options_.when == When::Recording)
 			c->start_all();
 		break;
+	// (OBS only says "stopping" when you press Stop: one that ended on
+	// its own only says "stopped".)
 	case OBS_FRONTEND_EVENT_RECORDING_STOPPING:
+	case OBS_FRONTEND_EVENT_RECORDING_STOPPED:
 		if (c->options_.when == When::Recording)
 			c->stop_all();
 		break;
@@ -522,6 +525,7 @@ void CleanRecordings::on_frontend(enum obs_frontend_event event, void *self)
 			c->start_all();
 		break;
 	case OBS_FRONTEND_EVENT_STREAMING_STOPPING:
+	case OBS_FRONTEND_EVENT_STREAMING_STOPPED:
 		if (c->options_.when == When::Stream)
 			c->stop_all();
 		break;
