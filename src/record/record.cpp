@@ -529,8 +529,14 @@ void CleanRecordings::on_frontend(enum obs_frontend_event event, void *self)
 		if (c->options_.when == When::Stream)
 			c->stop_all();
 		break;
+	// OBS closes itself if a source is still held once it has cleared the
+	// collection. (Duplicating or renaming one only says "cleanup".)
 	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING:
-		c->stop_all();
+	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP:
+		if (!c->running_.empty()) {
+			c->let_go();
+			c->changed();
+		}
 		break;
 	case OBS_FRONTEND_EVENT_SCRIPTING_SHUTDOWN:
 		c->closing_ = true;

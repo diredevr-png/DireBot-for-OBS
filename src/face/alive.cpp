@@ -318,9 +318,11 @@ AliveOut Alive::step(float dt, bool found, float yaw, float pitch, float roll, c
 	// (as Live2D's own idle times its head and body from a breath of about
 	// 3.2 seconds). A little while it follows you; a gentle look-about
 	// when idle.
-	const float k = breath_time / 3.2345f, T = (float)time_;
-	auto wave = [T, k](float period, float phase) {
-		return std::sin(2 * PI_F * T / (period * k) + phase);
+	const float k = breath_time / 3.2345f;
+	// (Which part of the wave it's in, before it's a float: OBS can be open
+	// for days.)
+	auto wave = [this, k](float period, float phase) {
+		return std::sin(2 * PI_F * (float)std::fmod(time_ / (period * k), 1.0) + phase);
 	};
 	const float sway = clamp01(o.sway) * 2;
 	const float sy = 0.65f * wave(6.53f, 0) + 0.35f * wave(2.31f, 1.1f);

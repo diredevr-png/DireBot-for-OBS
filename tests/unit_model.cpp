@@ -2775,6 +2775,20 @@ static void test_alive()
 		CHECK(blinks >= 8 && blinks <= 30);
 	}
 
+	// OBS open for ten days: the sway still glides, no little jumps.
+	{
+		Alive a;
+		for (int i = 0; i < 10 * 24 * 60 * 60 * 4; i++)
+			a.step(0.25f, false, 0, 0, 0, none);
+		float was = a.step(dt, false, 0, 0, 0, none).sway_yaw, most = 0;
+		for (int i = 0; i < 60 * 20; i++) {
+			const float now = a.step(dt, false, 0, 0, 0, none).sway_yaw;
+			most = std::max(most, std::fabs(now - was));
+			was = now;
+		}
+		CHECK(most > 0.02f && most < 0.3f);
+	}
+
 	// While it sees you: its eyes' small moves are small, and it doesn't
 	// blink by itself - unless asked (a camera that misses blinks).
 	{

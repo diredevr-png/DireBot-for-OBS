@@ -452,6 +452,31 @@ def test_going_live_and_stopping_with_obs(run):
         assert json.load(f)["settings"]["key"] == MAIN_KEY
 
 
+def test_one_started_by_hand_ends_with_your_stream_too(run):
+    """(1.1.1) The tall stream started by hand before you went live: with
+    "Start it when I go live" on, it used to stay live after yours ended."""
+    folder = os.path.join(run["obs"].home, "Streams")
+    tall = Listener(folder, KEY, run["vertical_port"])
+    main = Listener(folder, MAIN_KEY)
+    try:
+        assert v(run, "VerticalStartStream", {"slot": 1})["ok"]
+        assert wait_for(lambda: v(run, "VerticalGetState")["streaming"], 20)
+        assert v(run, "VerticalGetState")["with_main"]["streams"] is False
+        send(run, "SetStreamServiceSettings", {
+            "streamServiceType": "rtmp_custom",
+            "streamServiceSettings": {"server": main.url, "key": MAIN_KEY}})
+        send(run, "StartStream")
+        assert wait_for(lambda: v(run, "VerticalGetState")["with_main"]["streams"], 20)
+        time.sleep(2)
+        send(run, "StopStream")
+        assert wait_for(lambda: not v(run, "VerticalGetState")["streaming"],
+                        15)
+    finally:
+        for p in (main.proc, tall.proc):
+            if p.poll() is None:
+                p.kill()
+
+
 def test_a_site_dropping_then_ending_your_stream(run):
     """The tall site goes away while you're live, so its stream waits to
     reconnect; ending your stream then stops it, and OBS carries on (it

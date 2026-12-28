@@ -214,7 +214,8 @@ private:
 	// while something's pressed, its time, each thumb's place (0 the
 	// stick, 1 the buttons) and when it last changed.
 	V3 pad_jitter_, pad_jitter_to_, pad_turn_, pad_turn_to_;
-	float pad_dip_ = 0, pad_clock_ = 0, pad_busy_ = 0;
+	float pad_dip_ = 0, pad_busy_ = 0;
+	double pad_clock_ = 0;
 	float thumb_on_[2] = {0, 1}, thumb_want_[2] = {0, 1};
 	double thumb_at_[2] = {-1, -1};
 	PadState pad_seen_;

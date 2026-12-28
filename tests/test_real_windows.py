@@ -2176,3 +2176,34 @@ def test_closing_obs_leaves_nothing_behind(obs):
     own = left["OBS on its own"]
     assert own is not None, left
     assert all(n == own for n in left.values()), left
+
+
+def test_another_scene_collection_in_a_clean_recording():
+    """(1.1.1) OBS closes itself when something still holds a source once
+    it has cleared a scene collection - your stream with it. A clean
+    recording held its camera until a moment after. (An OBS of its own,
+    after the one above has closed.)"""
+    o = WindowsObs()
+    try:
+        c = o.client()
+
+        def switch(name, request="SetCurrentSceneCollection"):
+            c.send(request, {"sceneCollectionName": name}, raw=True)
+            assert wait_for(lambda: c.send("GetSceneCollectionList", raw=True)[
+                "currentSceneCollectionName"] == name, 30, 0.2), o.log()
+        home = c.send("GetSceneCollectionList", raw=True)["currentSceneCollectionName"]
+        clean_recording(o, c)
+        switch("Another", "CreateSceneCollection")
+        assert vendor(c, "RecordGetState")["running"] == [], o.log()
+        switch(home)
+        assert vendor(c, "RecordStart")["ok"], o.log()
+        time.sleep(2)
+        switch("Another")
+        time.sleep(2)
+        assert o.proc.poll() is None, o.log()
+        assert vendor(c, "RecordGetState")["running"] == [], o.log()
+        c.disconnect()
+        assert o.close(), o.windows()
+    finally:
+        o.kill()
+        print("\n----- OBS's log -----\n" + o.log())

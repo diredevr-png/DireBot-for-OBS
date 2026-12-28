@@ -103,6 +103,7 @@ private:
 	std::string last_problem_;
 	uint64_t next_status_ns_ = 0;
 	std::atomic<bool> tick_queued_{false};
+	int tick_waited_ = 0; // only the ticker's thread
 
 	// On the UI thread.
 	json do_request(const std::string &type, const json &data);

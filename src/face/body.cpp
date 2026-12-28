@@ -1129,7 +1129,7 @@ void BodyTracker::Impl::hands(const Frame &pic, double seconds)
 		for (int side = 0; side < 2; side++) {
 			bool shown = false;
 			for (const Seen &s : seen)
-				shown = shown || slots[s.slot].side == side;
+				shown = shown || (s.slot >= 0 && slots[s.slot].side == side);
 			const int W = side ? BODY_RIGHT_WRIST : BODY_LEFT_WRIST;
 			const int little = side ? BODY_RIGHT_PINKY : BODY_LEFT_PINKY;
 			const int index = side ? BODY_RIGHT_INDEX : BODY_LEFT_INDEX;

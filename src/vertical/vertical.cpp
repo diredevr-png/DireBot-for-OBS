@@ -288,8 +288,13 @@ json Vertical::request(const std::string &type, const json &data)
 
 void Vertical::tick()
 {
-	if (!started_ || closing_ || tick_queued_.exchange(true))
+	if (!started_ || closing_)
 		return;
+	// OBS throws waiting jobs away when its video settings change: asked
+	// again after 10 seconds.
+	if (tick_queued_.exchange(true) && ++tick_waited_ < 10)
+		return;
+	tick_waited_ = 0;
 	later(alive_, [this] {
 		tick_queued_ = false;
 		if (!closing_)
@@ -715,7 +720,8 @@ std::string Vertical::start_record()
 
 void Vertical::start_with_main_stream()
 {
-	if (!options_.with_stream || !canvas_.exists() || !options_.any_ready() || outputs_.streaming())
+	// (One already going, started by hand, stays: it ends with yours too.)
+	if (!options_.with_stream || !canvas_.exists() || !options_.any_ready())
 		return;
 	start_streams(0);
 	streams_with_main_ = outputs_.streaming();
@@ -798,7 +804,7 @@ void Vertical::on_frontend(enum obs_frontend_event event, void *self)
 		v->update_awake();
 		break;
 	case OBS_FRONTEND_EVENT_RECORDING_STARTED:
-		if (v->options_.record_with_main && v->canvas_.exists() && !v->outputs_.recording())
+		if (v->options_.record_with_main && v->canvas_.exists())
 			v->record_with_main_ = v->start_record().empty();
 		break;
 	case OBS_FRONTEND_EVENT_RECORDING_STOPPING:

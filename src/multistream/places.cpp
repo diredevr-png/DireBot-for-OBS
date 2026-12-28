@@ -145,7 +145,7 @@ const std::vector<Site> &sites()
 		{"youtube", "YouTube", "rtmps://a.rtmps.youtube.com:443/live2",
 		 "YouTube Studio → Create → Go live → Stream: copy the Stream key.", false},
 		{"kick", "Kick", "rtmps://fa723fc1b171.global-contribute.live-video.net:443/app/",
-		 "Kick → Creator Dashboard → Settings → Stream URL & Key: copy the Stream key.", true},
+		 "Kick → Creator Dashboard → Channel → Stream URL and Key: copy the Stream key.", true},
 		{"tiktok", "TikTok", "",
 		 "TikTok LIVE Producer (or LIVE Center): copy its Server URL and Stream key.", true},
 		{"facebook", "Facebook", "rtmps://rtmp-api.facebook.com:443/rtmp/",

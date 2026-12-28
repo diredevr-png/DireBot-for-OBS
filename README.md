@@ -48,7 +48,7 @@ DireBot Multistream** opens its window: add a site, paste its stream key
 as your stream, a shared **Lighter** picture (one smaller encoder every
 Lighter site shares), or a picture of its own; and the stream's sound or
 one of OBS's audio tracks, so each site can get its own mix of sounds
-(DireBot's Studio → Multistream → Sounds for each site sets them up). Sites
+(DireBot's Everything → Stream to more sites → Sounds for each site sets them up). Sites
 start and end with your stream unless you untick that, and reconnect by
 themselves when the connection drops. The keys are saved with the
 profile, locked to your Windows account (DPAPI) - on another PC or
@@ -80,7 +80,7 @@ recording. Each source gets a small private picture of its own (OBS 31.1
 and newer), drawn only while it records, at the source's own size or
 fitted inside 1080p or 720p, with OBS's recording quality and audio
 track. They start with your recording, while you're live, or only when
-asked. DireBot sets them up (Studio → Live → Clean recordings); the
+asked. DireBot sets them up (Everything → OBS → Run OBS from here → Clean recordings); the
 choice is kept in `direbot-record.json` in the OBS profile folder, and
 the files go next to OBS's recordings, named after the source.
 
@@ -749,11 +749,13 @@ Windows it's in your own AppData, elsewhere it's made readable by you alone
 
 ## Installing
 
-DireBot puts it in for you: **Studio → Set up OBS → DireBot for OBS →
+DireBot puts it in for you: **Everything → OBS → Set up OBS → DireBot for OBS →
 Install**. DireBot only installs a copy signed by DireBot's publisher.
 
 By hand: close OBS, unzip `direbot-for-obs-<version>-windows-x64.zip` into
-`C:\ProgramData\obs-studio\plugins\`, and open OBS again. In OBS, **Help →
+`C:\ProgramData\obs-studio\plugins\`, and open OBS again. (From OBS 33, put
+the `.dll` straight in `plugins\direbot-for-obs\`, beside `data`: OBS says it
+will stop looking in `bin\64bit` one day.) In OBS, **Help →
 Log Files → View Current Log** has the line
 `[direbot-for-obs] DireBot Link is on (port 4466, this PC only).`
 
@@ -877,7 +879,7 @@ companion too - and the empty pixels of a see-through part hiding
 nothing behind them.
 
 Tests (Windows, in GitHub Actions): the Windows zip goes into a real OBS
-for Windows - 31.1.1, 32.2.2 and 33.0.1 - which has to load it and open
+for Windows - 31.1.1, 32.2.2, 33.0.1 and 33.0.3 - which has to load it and open
 a face avatar's pictures, a PNG and an animated GIF
 (`tests/test_real_windows.py`), and draw strand hair posed on the
 graphics card the same as posed by the CPU. Before that, `tools/check-obs-imports.py`

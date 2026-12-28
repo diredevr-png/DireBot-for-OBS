@@ -485,6 +485,35 @@ def test_it_looks_at_each_new_picture(run):
         c.disconnect()
 
 
+def test_a_camera_that_stops_lets_your_face_go(run):
+    """(1.1.1) A camera switched off gives no picture at all: it's as if you
+    walked away, so the avatar eases into idle - it used to stay stuck in
+    its last look. Back on, it finds you again."""
+    face_png = os.path.join(run.home, "camera.png")
+    if not os.path.exists(face_png):
+        camera_picture(face_png)
+    c = obsws.ReqClient(host="127.0.0.1", port=run.ws_port, password="",
+                        timeout=10)
+    try:
+        send(c, "CreateScene", {"sceneName": "Stops"})
+        send(c, "CreateInput", {"sceneName": "Stops", "inputName": "Stops camera",
+                                "inputKind": "image_source",
+                                "inputSettings": {"file": face_png}})
+        send(c, "CreateInput", {"sceneName": "Stops", "inputName": "Stops avatar",
+                                "inputKind": "direbot_face_avatar",
+                                "inputSettings": {"source": "Stops camera"}})
+        send(c, "SetCurrentProgramScene", {"sceneName": "Stops"})
+        found = lambda: vendor(c, "FaceGetState", {"source": "Stops avatar"})["found"]
+        assert wait_for(found, 30, 0.2)
+        send(c, "SetInputSettings", {"inputName": "Stops camera", "inputSettings": {"file": ""}})
+        assert wait_for(lambda: not found(), 10, 0.1)
+        send(c, "SetInputSettings", {"inputName": "Stops camera", "inputSettings": {"file": face_png}})
+        assert wait_for(found, 10, 0.1)
+        send(c, "RemoveScene", {"sceneName": "Stops"})
+    finally:
+        c.disconnect()
+
+
 def read_bmp(data):
     """A screenshot as rows of (r, g, b): 24 or 32 bits a pixel."""
     start, = struct.unpack_from("<I", data, 10)

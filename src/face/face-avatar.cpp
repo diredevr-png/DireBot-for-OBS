@@ -525,8 +525,11 @@ public:
 
 	void forget()
 	{
-		std::lock_guard<std::mutex> l(lock_);
-		forget_ = true;
+		{
+			std::lock_guard<std::mutex> l(lock_);
+			forget_ = true;
+		}
+		wake_.notify_one();
 	}
 
 	void set_smoothing(float amount) { smoothing_ = amount; }
@@ -629,7 +632,9 @@ private:
 			float aspect[PARTS], soft;
 			{
 				std::unique_lock<std::mutex> l(lock_);
-				wake_.wait(l, [this] { return stop_ || have_ || have_phone_ || load_rest_ || start_rest_; });
+				wake_.wait(l, [this] {
+					return stop_ || have_ || have_phone_ || forget_ || load_rest_ || start_rest_;
+				});
 				if (stop_)
 					return;
 				if (load_rest_) {
@@ -2981,7 +2986,7 @@ struct FaceAvatar {
 		stay_idle_now = stay_target;
 		stay_due = false;
 		std::lock_guard<std::mutex> l(state_lock);
-		state3d.animation = to >= 0 ? m.animations[to].name : "";
+		state3d.animation = to >= 0 && to < (int)m.animations.size() ? m.animations[to].name : "";
 	}
 
 	// Things 3D over the character, round where its face is drawn (heads,
@@ -4091,6 +4096,12 @@ struct FaceAvatar {
 			gs_blend_function(GS_BLEND_ONE, GS_BLEND_ZERO);
 			look(cam, cw, ch);
 			pick_shots();
+		} else if (since_render > STALE) { // the camera stopped: you're lost, not frozen
+			if (face_from_camera() && seen.face.found)
+				worker.forget();
+			const Body &b = body_seen.body;
+			if (b.found || b.hands[0].found || b.hands[1].found)
+				body_worker.forget();
 		}
 		if (!drawn) {
 			draw_avatar(cam, cw, ch, w, h);
@@ -7530,10 +7541,21 @@ const char *get_name(void *)
 
 obs_data_t *filter_settings(obs_data_t *settings);
 
+// A setting of the wrong kind (a newer DireBot, a file changed by hand)
+// must never close OBS: OBS itself catches nothing.
+void safe_update(FaceAvatar *f, obs_data_t *settings)
+{
+	try {
+		f->update(settings);
+	} catch (const std::exception &e) {
+		obs_log(LOG_WARNING, "DireBot Face Avatar: some of its settings couldn't be read: %s", e.what());
+	}
+}
+
 void update_filter(FaceAvatar *f, obs_data_t *settings)
 {
 	obs_data_t *safe = filter_settings(settings);
-	f->update(safe);
+	safe_update(f, safe);
 	obs_data_release(safe);
 	f->camera_shake = obs_data_get_bool(settings, "camera_shake");
 }
@@ -7541,7 +7563,7 @@ void update_filter(FaceAvatar *f, obs_data_t *settings)
 void *create(obs_data_t *settings, obs_source_t *source)
 {
 	auto *f = new FaceAvatar(source);
-	f->update(settings);
+	safe_update(f, settings);
 	signal_handler_connect(obs_get_signal_handler(), "source_rename", FaceAvatar::on_rename, f);
 	return f;
 }
@@ -7560,7 +7582,7 @@ void destroy(void *data)
 
 void update(void *data, obs_data_t *settings)
 {
-	static_cast<FaceAvatar *>(data)->update(settings);
+	safe_update(static_cast<FaceAvatar *>(data), settings);
 }
 
 void get_defaults(obs_data_t *settings)

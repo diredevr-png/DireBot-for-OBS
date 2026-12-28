@@ -425,13 +425,13 @@ void GameHands::pad_targets(Target out[2], M4 &pad, M4 sticks[2], double, float 
 {
 	const PadState &p = pad_seen_;
 	pad_clock_ += dt;
-	const float tc = pad_clock_;
+	auto wave = [this](float period, float phase) {
+		return std::sin(2 * PI * (float)std::fmod(pad_clock_ / period, 1.0) + phase);
+	};
 	// Swaying by itself, slowly; bumped about by what's pressed; lower while
 	// something's held; leaning with the left stick.
-	const V3 sway{0.004f * std::sin(tc * 2 * PI / 4.2f), 0.003f * std::sin(tc * 2 * PI / 3.1f + 1),
-		      0.003f * std::sin(tc * 2 * PI / 5.3f + 2)};
-	const float sway_pitch = 1.5f * DEG * std::sin(tc * 2 * PI / 4.7f),
-		    sway_roll = 1.5f * DEG * std::sin(tc * 2 * PI / 3.9f + 0.5f);
+	const V3 sway{0.004f * wave(4.2f, 0), 0.003f * wave(3.1f, 1), 0.003f * wave(5.3f, 2)};
+	const float sway_pitch = 1.5f * DEG * wave(4.7f, 0), sway_roll = 1.5f * DEG * wave(3.9f, 0.5f);
 	const float k = ease(dt, 0.25f);
 	pad_jitter_ = pad_jitter_ + (pad_jitter_to_ - pad_jitter_) * k;
 	pad_turn_ = pad_turn_ + (pad_turn_to_ - pad_turn_) * k;
