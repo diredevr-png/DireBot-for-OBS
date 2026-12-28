@@ -38,7 +38,7 @@ jobs:
           done
           [ -n "$added" ]
           sudo apt-get update
-          sudo apt-get install -y obs-studio libsimde-dev xvfb g++
+          sudo apt-get install -y obs-studio libsimde-dev xvfb g++ ffmpeg xdotool
           grep -q obs_canvas_t /usr/include/obs/obs.h || {
             echo "This OBS has no canvas API (needs OBS 31.1 or newer):"
             dpkg -s obs-studio | grep '^Version'
@@ -58,6 +58,9 @@ jobs:
         run: |
           BUILD_DIR="$RUNNER_TEMP/linux" EXTRA_FLAGS="-I$RUNNER_TEMP/obs-extra" tools/build-linux-test.sh
           DIREBOT_OBS_PLUGIN="$RUNNER_TEMP/linux/direbot-for-obs.so" python3 -m pytest -q tests/test_real_obs.py tests/test_real_face.py tests/test_real_companions.py tests/test_real_hair.py
+      - name: Streams inside OBS (to ffmpeg on the same PC)
+        if: always()
+        run: DIREBOT_OBS_PLUGIN="$RUNNER_TEMP/linux/direbot-for-obs.so" python3 -m pytest -v -rs tests/test_real_vertical.py tests/test_real_obs_multistream.py
 
   windows:
     name: Build for Windows
