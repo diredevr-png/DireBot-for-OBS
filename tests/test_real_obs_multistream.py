@@ -197,7 +197,11 @@ class Obs:
         wait_for(self._warm_up, 60, 0.5)
 
     def _warm_up(self):
+        # Its window answers first: OBS itself (32.2, with no add-on too)
+        # can freeze if a scene is added while it's still opening.
         try:
+            self.c.send("SetCurrentProgramScene", {"sceneName": self.c.send(
+                "GetCurrentProgramScene", raw=True)["currentProgramSceneName"]})
             self.c.create_scene("Warm up")
         except obsws.error.OBSSDKRequestError as e:
             if e.code == 207:           # OBS isn't ready yet

@@ -140,8 +140,12 @@ class Obs:
         self.link = json.load(open(self.link_path))
         # OBS's window is busy for a few seconds after it opens (it waits
         # for its services list), and adding a scene waits for the window.
+        # The window answers first: OBS itself (32.2, with no add-on too)
+        # can freeze if a scene is added while it's still opening.
         warm = obsws.ReqClient(host="127.0.0.1", port=self.link["port"],
                                password=self.link["password"], timeout=60)
+        warm.send("SetCurrentProgramScene", {"sceneName": warm.send(
+            "GetCurrentProgramScene", raw=True)["currentProgramSceneName"]})
         try:
             warm.create_scene("Warm up")
         except obsws.error.OBSSDKRequestError:

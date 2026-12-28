@@ -465,7 +465,8 @@ def test_your_face_from_a_phone(obs):
             "phone_app": "ifacialmocap", "phone_address": "127.0.0.1:%d" % ifm.port}}, raw=True)
         assert wait_for(lambda: st()["phone"]["way"] == "ifacialmocap" and st()["found"], 15, 0.2), \
             st()["phone"]
-        assert st()["phone"]["port"] == 49983
+        # (`found` can still be the last app's for a moment.)
+        assert wait_for(lambda: st()["phone"]["port"] == 49983, 5, 0.1), st()["phone"]
         c.send("RemoveInput", {"inputName": "Phone"}, raw=True)
     finally:
         for p in (phone, ifm):
