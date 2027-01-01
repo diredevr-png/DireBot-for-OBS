@@ -528,7 +528,8 @@ void Outputs::stop_replay()
 
 std::string Outputs::save_replay()
 {
-	if (!replay_ || !obs_output_active(replay_))
+	// (OBS saves nothing from one that's stopping.)
+	if (!replay_ || replay_stopping_ || !obs_output_active(replay_))
 		return "The tall replay buffer isn't on, so there's nothing to save yet.";
 	// They share an encoder, and OBS saves nothing from a paused one.
 	if (obs_encoder_paused(video_))

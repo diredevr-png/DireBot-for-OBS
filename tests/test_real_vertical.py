@@ -316,6 +316,8 @@ def test_a_clip_of_the_tall_picture(run):
     time.sleep(2)
     assert v(run, "VerticalGetState")["outputs"]["replay"]["active"]
     v(run, "VerticalStopReplay")
+    # One that's stopping saves nothing, and says so.
+    assert not v(run, "VerticalSaveReplay")["ok"]
     assert wait_for(lambda: v(run, "VerticalGetState")["awake"] is False, 4)
 
 
@@ -374,8 +376,10 @@ def test_recording_with_obs_makes_two_files(run):
     new = sorted(set(os.listdir(run["records"])) - before)
     assert len(new) == 2, new
     wide, tall = sorted(new, key=len)
-    assert tall == os.path.splitext(wide)[0] + " Vertical" + \
-        os.path.splitext(wide)[1]
+    # The same name, or a second on when the clock ticked in between.
+    at = [time.mktime(time.strptime(name[:19], "%Y-%m-%d %H-%M-%S"))
+          for name in (wide, tall)]
+    assert 0 <= at[1] - at[0] <= 1 and tall[19:] == " Vertical" + wide[19:]
     v(run, "VerticalSetOptions", {"record_with_main": False})
 
 
