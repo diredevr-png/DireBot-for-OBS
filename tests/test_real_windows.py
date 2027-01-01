@@ -2278,9 +2278,14 @@ def test_tall_clips_and_another_scene_collection_while_recording():
             # And why its own recording didn't start stays on the page.
             assert not vendor(c, "VerticalStartRecord")["ok"]
             assert "isn't ready yet" in state()["problem"]
+            switch("Another")
+            assert wait_for(lambda: not state()["problem"], 5, 0.2), state()
+            switch(home)
+            assert not vendor(c, "VerticalStartRecord")["ok"]
             send("StopRecord")
             assert wait_for(lambda: state()["video"], 20, 0.2), o.log()
-            assert placed() == before and not state()["problem"]
+            assert placed() == before
+            assert wait_for(lambda: not state()["problem"], 5, 0.2), state()
             clip(2)
         c.disconnect()
         assert o.close(), o.windows()

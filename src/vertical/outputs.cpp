@@ -432,6 +432,10 @@ void Outputs::pause_record(bool pause)
 {
 	if (!record_ || !obs_output_active(record_) || obs_output_paused(record_) == pause)
 		return;
+	// OBS never comes back from a pause that ends before it has begun,
+	// two frames after it was asked for.
+	while (!pause && os_gettime_ns() - pause_at_ns_ < 4 * obs_get_frame_interval_ns())
+		os_sleep_ms(5);
 	if (!obs_output_pause(record_, pause))
 		return;
 	const uint64_t now = os_gettime_ns();
@@ -445,6 +449,10 @@ void Outputs::pause_record(bool pause)
 
 std::string Outputs::start_replay(video_t *video, const Options &options, int seconds)
 {
+	// One that's stopping runs on for as long as its encoder is behind,
+	// often over half a second. This is to be a new one.
+	for (int i = 0; i < 100 && replay_stopping_ && replaying(); i++)
+		os_sleep_ms(20);
 	if (replaying())
 		return "";
 	std::string problem;
@@ -465,7 +473,12 @@ std::string Outputs::start_replay(video_t *video, const Options &options, int se
 	// Beside OBS's own "Replay 2026-10-29 21-04-11.mkv", whatever type
 	// that is: a clip's whole file is written at once, and every site
 	// takes an MP4.
-	std::string format = place.name_format + " Vertical";
+	// OBS writes over a clip with the same name, so the time is in it.
+	const bool seconds_in = place.name_format.find("%s") != std::string::npos ||
+				place.name_format.find("%S") != std::string::npos ||
+				place.name_format.find("%T") != std::string::npos ||
+				place.name_format.find("%X") != std::string::npos;
+	std::string format = place.name_format + (seconds_in ? "" : " %hh-%mm-%ss") + " Vertical";
 	// The name can have folders in it: "%CCYY-%MM/%DD %hh-%mm".
 	const size_t slash = format.find_last_of("/\\");
 	format.insert(slash == std::string::npos ? 0 : slash + 1, "Replay ");
@@ -509,10 +522,8 @@ void Outputs::stop_replay()
 	// by that frame would win.
 	if (saving())
 		os_sleep_ms(100);
+	replay_stopping_ = true;
 	obs_output_stop(replay_);
-	// A frame or two. Waited for, so that one started right after is new.
-	for (int i = 0; i < 25 && replaying(); i++)
-		os_sleep_ms(20);
 }
 
 std::string Outputs::save_replay()
@@ -618,6 +629,7 @@ void Outputs::release_replay()
 		obs_output_release(replay_);
 	}
 	replay_ = nullptr;
+	replay_stopping_ = false;
 	std::lock_guard<std::mutex> hold(lock_);
 	replay_started_ = false;
 	replay_pending_ = 0;

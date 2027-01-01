@@ -307,13 +307,13 @@ def test_a_clip_of_the_tall_picture(run):
     # And started again right after that, it's a new one.
     time.sleep(1)
     assert v(run, "VerticalSaveReplay")["ok"]
-    assert not v(run, "VerticalStopReplay")["outputs"]["replay"]["active"]
+    v(run, "VerticalStopReplay")
     replay = v(run, "VerticalStartReplay", {"seconds": 15})["outputs"][
         "replay"]
     assert replay["active"] and replay["seconds"] == 15
     assert wait_for(lambda: v(run, "VerticalGetState")["outputs"][
         "replay"]["saves"] == 3, 15), run["obs"].log()[-3000:]
-    time.sleep(1)
+    time.sleep(2)
     assert v(run, "VerticalGetState")["outputs"]["replay"]["active"]
     v(run, "VerticalStopReplay")
     assert wait_for(lambda: v(run, "VerticalGetState")["awake"] is False, 4)
@@ -324,7 +324,7 @@ def test_a_clip_when_obs_names_its_files_with_a_folder(run):
             "parameterName": "FilenameFormatting"}
     was = send(run, "GetProfileParameter", name)["parameterValue"]
     send(run, "SetProfileParameter", dict(
-        name, parameterValue="ByMonth/%CCYY-%MM-%DD %hh-%mm-%ss"))
+        name, parameterValue="ByMonth/%CCYY-%MM-%DD"))
     try:
         saves = v(run, "VerticalGetState")["outputs"]["replay"]["saves"]
         assert v(run, "VerticalStartReplay", {"seconds": 5})["ok"]
@@ -336,6 +336,12 @@ def test_a_clip_when_obs_names_its_files_with_a_folder(run):
         assert os.path.dirname(path) == os.path.join(run["records"],
                                                      "ByMonth"), path
         assert os.path.basename(path).startswith("Replay ")
+        # No time in that name, and OBS writes over one that's there.
+        time.sleep(1.5)
+        assert v(run, "VerticalSaveReplay")["ok"]
+        assert wait_for(lambda: v(run, "VerticalGetState")["outputs"][
+            "replay"]["saves"] == saves + 2, 15)
+        assert v(run, "VerticalGetState")["outputs"]["replay"]["path"] != path
     finally:
         v(run, "VerticalStopReplay")
         send(run, "SetProfileParameter", dict(name, parameterValue=was))

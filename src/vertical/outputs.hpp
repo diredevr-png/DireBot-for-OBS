@@ -120,6 +120,8 @@ private:
 	int replay_pending_ = 0;
 	uint64_t replay_asked_ns_ = 0;
 	int replay_seconds_ = 0, replay_track_ = 0;
+	// Asked to stop, and not let go yet.
+	bool replay_stopping_ = false;
 	obs_encoder_t *video_ = nullptr;
 	// By audio track: [0] is track 1.
 	std::array<obs_encoder_t *, 6> audio_{};

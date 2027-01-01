@@ -316,9 +316,10 @@ void Vertical::on_tick()
 	if (canvas_.awake())
 		update_awake();
 	// It couldn't have its video yet (an OBS before 33, sending or recording).
-	if (canvas_.exists() && !canvas_.has_video() && canvas_.ensure_video()) {
-		if (last_problem_ == NO_VIDEO_YET)
-			last_problem_.clear();
+	if (canvas_.exists() && !canvas_.has_video() && canvas_.ensure_video())
+		changed();
+	if (last_problem_ == NO_VIDEO_YET && (!canvas_.exists() || canvas_.has_video())) {
+		last_problem_.clear();
 		changed();
 	}
 	if (outputs_.active() && emit_ && now >= next_status_ns_) {
