@@ -243,7 +243,7 @@ bool Canvas::resize(uint32_t width, uint32_t height, std::string &problem)
 	if (width == width_ && height == height_ && obs_canvas_has_video(canvas_))
 		return true;
 	if (obs_video_active()) {
-		problem = "OBS is sending or recording - the size can change once it stops.";
+		problem = "OBS is streaming, recording or keeping a replay - the size can change once it stops.";
 		return false;
 	}
 	const uint32_t old_w = width_, old_h = height_;

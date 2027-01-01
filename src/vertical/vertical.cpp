@@ -312,13 +312,15 @@ void Vertical::on_tick()
 		looking_until_ns_ = 0;
 	// An output's "stop" can come a moment before it's no longer active:
 	// what it left is let go here then.
-	if (!outputs_.active())
-		outputs_.tidy();
+	outputs_.tidy();
 	if (canvas_.awake())
 		update_awake();
 	// It couldn't have its video yet (an OBS before 33, sending or recording).
-	if (canvas_.exists() && !canvas_.has_video() && canvas_.ensure_video())
+	if (canvas_.exists() && !canvas_.has_video() && canvas_.ensure_video()) {
+		if (last_problem_ == NO_VIDEO_YET)
+			last_problem_.clear();
 		changed();
+	}
 	if (outputs_.active() && emit_ && now >= next_status_ns_) {
 		next_status_ns_ = now + STATUS_EVERY_NS;
 		emit_("VerticalStatus", {{"outputs", outputs_.status(options_)}});
@@ -372,6 +374,11 @@ json Vertical::do_request(const std::string &type, const json &data)
 		if (!rules::size_ok(w, h))
 			return fail("That isn't a size the vertical picture can be: even numbers, 240 to 4096, and taller "
 				    "than wide.");
+		// One still connecting isn't "active" to OBS yet, and would go on
+		// with a picture that's gone.
+		if (outputs_.active())
+			return fail("The tall picture is in use - its size can change once that stops.");
+		outputs_.tidy();
 		if (canvas_.exists() && !canvas_.resize(w, h, problem))
 			return fail(problem);
 		width_ = w;
@@ -715,8 +722,11 @@ std::string Vertical::start_streams(int slot)
 {
 	if (!canvas_.exists())
 		return "Set up the vertical picture first.";
-	if (!canvas_.ensure_video())
+	if (!canvas_.ensure_video()) {
+		last_problem_ = NO_VIDEO_YET;
+		changed();
 		return NO_VIDEO_YET;
+	}
 	// Awake first, so the first frames aren't black.
 	canvas_.set_awake(true);
 	const std::string problem = outputs_.start_streams(canvas_.video(), options_, slot);
@@ -732,8 +742,11 @@ std::string Vertical::start_record()
 {
 	if (!canvas_.exists())
 		return "Set up the vertical picture first.";
-	if (!canvas_.ensure_video())
+	if (!canvas_.ensure_video()) {
+		last_problem_ = NO_VIDEO_YET;
+		changed();
 		return NO_VIDEO_YET;
+	}
 	canvas_.set_awake(true);
 	const std::string problem = outputs_.start_record(canvas_.video(), options_);
 	last_problem_ = problem;

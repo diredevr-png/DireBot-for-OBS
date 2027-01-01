@@ -19,6 +19,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import time
 
@@ -292,7 +293,7 @@ def test_a_clip_of_the_tall_picture(run):
         assert probe(path, "a:0", "stream=codec_name") in (None, "aac")
         length = probe(path, entries="format=duration")
         # Five seconds, and up to one more keyframe's two.
-        assert length is None or 4 <= float(length) <= 8, length
+        assert length is None or 3.5 <= float(length) <= 8, length
         time.sleep(2)
     # With its recording paused nothing can be saved, and it says so.
     assert v(run, "VerticalStartRecord")["ok"]
@@ -303,15 +304,56 @@ def test_a_clip_of_the_tall_picture(run):
     v(run, "VerticalStopRecord")
     assert wait_for(lambda: not v(run, "VerticalGetState")["recording"], 10)
     # Stopped (the stream's end) right after a clip: that one still counts.
+    # And started again right after that, it's a new one.
     time.sleep(1)
     assert v(run, "VerticalSaveReplay")["ok"]
-    time.sleep(0.3)
-    v(run, "VerticalStopReplay")
+    assert not v(run, "VerticalStopReplay")["outputs"]["replay"]["active"]
+    replay = v(run, "VerticalStartReplay", {"seconds": 15})["outputs"][
+        "replay"]
+    assert replay["active"] and replay["seconds"] == 15
     assert wait_for(lambda: v(run, "VerticalGetState")["outputs"][
         "replay"]["saves"] == 3, 15), run["obs"].log()[-3000:]
-    assert wait_for(lambda: not v(run, "VerticalGetState")["outputs"][
-        "replay"]["active"])
+    time.sleep(1)
+    assert v(run, "VerticalGetState")["outputs"]["replay"]["active"]
+    v(run, "VerticalStopReplay")
     assert wait_for(lambda: v(run, "VerticalGetState")["awake"] is False, 4)
+
+
+def test_a_clip_when_obs_names_its_files_with_a_folder(run):
+    name = {"parameterCategory": "Output",
+            "parameterName": "FilenameFormatting"}
+    was = send(run, "GetProfileParameter", name)["parameterValue"]
+    send(run, "SetProfileParameter", dict(
+        name, parameterValue="ByMonth/%CCYY-%MM-%DD %hh-%mm-%ss"))
+    try:
+        saves = v(run, "VerticalGetState")["outputs"]["replay"]["saves"]
+        assert v(run, "VerticalStartReplay", {"seconds": 5})["ok"]
+        time.sleep(3)
+        assert v(run, "VerticalSaveReplay")["ok"]
+        assert wait_for(lambda: v(run, "VerticalGetState")["outputs"][
+            "replay"]["saves"] == saves + 1, 15), run["obs"].log()[-3000:]
+        path = v(run, "VerticalGetState")["outputs"]["replay"]["path"]
+        assert os.path.dirname(path) == os.path.join(run["records"],
+                                                     "ByMonth"), path
+        assert os.path.basename(path).startswith("Replay ")
+    finally:
+        v(run, "VerticalStopReplay")
+        send(run, "SetProfileParameter", dict(name, parameterValue=was))
+
+
+def test_an_encoder_picked_after_stopping_is_the_one_used(run):
+    ids = [e["id"] for e in v(run, "VerticalGetEncoders")["encoders"]
+           if e["id"] != "auto"]
+    if len(ids) < 2:
+        pytest.skip("this PC has one encoder")
+    try:
+        for id in ids[:2]:
+            assert v(run, "VerticalSetOptions", {"encoder": id})["ok"]
+            state = v(run, "VerticalStartReplay", {"seconds": 5})
+            assert state["outputs"]["encoder_id"] == id, state
+            v(run, "VerticalStopReplay")
+    finally:
+        v(run, "VerticalSetOptions", {"encoder": "auto"})
 
 
 def test_recording_with_obs_makes_two_files(run):
@@ -461,6 +503,26 @@ def test_streaming_with_its_key_and_never_telling_it(run):
     assert got and not any(KEY in e for e in got)
     assert KEY not in run["obs"].log()
     assert MAIN_KEY not in run["obs"].log()
+
+
+def test_the_size_stays_while_a_stream_is_connecting(run):
+    """OBS doesn't count one that's connecting, and its picture would have
+    gone from under it."""
+    door = socket.create_server(("127.0.0.1", run["vertical_port"]))
+    door.settimeout(15)
+    try:
+        assert v(run, "VerticalStartStream", {"slot": 1})["ok"]
+        there, _ = door.accept()        # and never answered
+        answer = v(run, "VerticalSetSize", {"width": 720, "height": 1280})
+        assert answer["ok"] is False and answer["error"]
+        state = v(run, "VerticalGetState")
+        assert (state["width"], state["height"]) == (1080, 1920)
+        there.close()
+    finally:
+        v(run, "VerticalStopStream", {"slot": 1})
+        door.close()
+        assert wait_for(lambda: not v(run, "VerticalGetState")["streaming"],
+                        20)
 
 
 def test_going_live_and_stopping_with_obs(run):

@@ -2271,12 +2271,16 @@ def test_tall_clips_and_another_scene_collection_while_recording():
             assert wait_for(lambda: state()["video"], 5, 0.2), o.log()
             assert placed() == before
             clip(2)
-            send("StopRecord")
+            send("StopRecord")      # OBS asks before closing until it's done
+            assert wait_for(lambda: not send("GetRecordStatus")["outputActive"], 20, 0.2), o.log()
         else:
             assert not vendor(c, "VerticalStartReplay")["ok"]
+            # And why its own recording didn't start stays on the page.
+            assert not vendor(c, "VerticalStartRecord")["ok"]
+            assert "isn't ready yet" in state()["problem"]
             send("StopRecord")
             assert wait_for(lambda: state()["video"], 20, 0.2), o.log()
-            assert placed() == before
+            assert placed() == before and not state()["problem"]
             clip(2)
         c.disconnect()
         assert o.close(), o.windows()

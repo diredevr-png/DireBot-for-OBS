@@ -132,6 +132,9 @@ Outputs::~Outputs()
 
 bool Outputs::make_encoders(video_t *video, const Options &options, std::string &problem)
 {
+	// What has just stopped goes first, or its encoder - with the old
+	// choices - would be used again.
+	tidy();
 	if (video_ && video && obs_encoder_video(video_) != video) {
 		// Made for the picture before a resize: never fed the new one.
 		if (obs_encoder_active(video_)) {
@@ -462,7 +465,11 @@ std::string Outputs::start_replay(video_t *video, const Options &options, int se
 	// Beside OBS's own "Replay 2026-10-29 21-04-11.mkv", whatever type
 	// that is: a clip's whole file is written at once, and every site
 	// takes an MP4.
-	obs_data_set_string(settings, "format", ("Replay " + place.name_format + " Vertical").c_str());
+	std::string format = place.name_format + " Vertical";
+	// The name can have folders in it: "%CCYY-%MM/%DD %hh-%mm".
+	const size_t slash = format.find_last_of("/\\");
+	format.insert(slash == std::string::npos ? 0 : slash + 1, "Replay ");
+	obs_data_set_string(settings, "format", format.c_str());
 	obs_data_set_string(settings, "extension", "mp4");
 	obs_data_set_bool(settings, "allow_spaces", !place.no_space);
 	obs_data_set_int(settings, "max_time_sec", replay_seconds_);
@@ -496,8 +503,16 @@ std::string Outputs::start_replay(video_t *video, const Options &options, int se
 
 void Outputs::stop_replay()
 {
-	if (replaying())
-		obs_output_stop(replay_);
+	if (!replaying())
+		return;
+	// A clip is cut at the first frame after it's asked for, and a stop
+	// by that frame would win.
+	if (saving())
+		os_sleep_ms(100);
+	obs_output_stop(replay_);
+	// A frame or two. Waited for, so that one started right after is new.
+	for (int i = 0; i < 25 && replaying(); i++)
+		os_sleep_ms(20);
 }
 
 std::string Outputs::save_replay()
@@ -510,6 +525,7 @@ std::string Outputs::save_replay()
 	{
 		std::lock_guard<std::mutex> hold(lock_);
 		replay_asked_ns_ = os_gettime_ns();
+		replay_pending_ = std::min(replay_pending_ + 1, 2);
 	}
 	calldata_t cd = {};
 	proc_handler_call(obs_output_get_proc_handler(replay_), "save", &cd);
@@ -555,7 +571,7 @@ bool Outputs::replaying() const
 bool Outputs::saving() const
 {
 	std::lock_guard<std::mutex> hold(lock_);
-	return replay_asked_ns_ && os_gettime_ns() - replay_asked_ns_ < SAVE_WAIT_NS;
+	return replay_pending_ && os_gettime_ns() - replay_asked_ns_ < SAVE_WAIT_NS;
 }
 
 bool Outputs::record_paused() const
@@ -604,7 +620,7 @@ void Outputs::release_replay()
 	replay_ = nullptr;
 	std::lock_guard<std::mutex> hold(lock_);
 	replay_started_ = false;
-	replay_asked_ns_ = 0;
+	replay_pending_ = 0;
 }
 
 void Outputs::release(uint32_t wait_ms)
@@ -811,7 +827,7 @@ void Outputs::on_saved(void *data, calldata_t *)
 		std::lock_guard<std::mutex> hold(self->lock_);
 		self->replay_path_ = path ? path : "";
 		self->replay_saves_++;
-		self->replay_asked_ns_ = 0;
+		self->replay_pending_ = std::max(self->replay_pending_ - 1, 0);
 	}
 	calldata_free(&got);
 	if (self->on_change)

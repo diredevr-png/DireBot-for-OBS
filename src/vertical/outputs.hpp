@@ -115,7 +115,10 @@ private:
 	// The last clip's path, and how many have been saved (lock_).
 	std::string replay_problem_, replay_path_;
 	int replay_saves_ = 0;
-	uint64_t replay_asked_ns_ = 0; // (lock_)
+	// Clips asked for and not written yet: OBS writes one and keeps one
+	// more waiting. And when the last was asked for (lock_).
+	int replay_pending_ = 0;
+	uint64_t replay_asked_ns_ = 0;
 	int replay_seconds_ = 0, replay_track_ = 0;
 	obs_encoder_t *video_ = nullptr;
 	// By audio track: [0] is track 1.
