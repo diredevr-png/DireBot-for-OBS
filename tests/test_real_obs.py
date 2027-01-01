@@ -306,7 +306,8 @@ def test_the_plugins_own_requests_over_the_link_and_obs_websocket(obs):
                                     "multistream": True, "follow_cam": True,
                                     "record": True, "moves": True,
                                     "blur": True, "face_avatar": True,
-                                    "page_click": True}
+                                    "page_click": True,
+                                    "vertical_replay": True}
         usage = vendor(c, "GetUsage")
         assert usage["fps"] > 0 and usage["frame_budget_ms"] > 0
         assert usage["memory_mb"] > 10

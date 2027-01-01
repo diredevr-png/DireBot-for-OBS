@@ -116,15 +116,22 @@ bool exists(const std::string &path)
 	return os_file_exists(path.c_str());
 }
 
-std::string record_path(const RecordPlace &p, const std::string &ext, const std::string &suffix,
-			std::string &problem)
+bool folder_there(const RecordPlace &p, std::string &problem)
 {
 	os_dir_t *dir = p.folder.empty() ? nullptr : os_opendir(p.folder.c_str());
 	if (!dir) {
 		problem = "OBS's recording folder isn't there. Pick one in OBS → Settings → Output.";
-		return "";
+		return false;
 	}
 	os_closedir(dir);
+	return true;
+}
+
+std::string record_path(const RecordPlace &p, const std::string &ext, const std::string &suffix,
+			std::string &problem)
+{
+	if (!folder_there(p, problem))
+		return "";
 
 	std::string folder = p.folder;
 	if (folder.back() != '/' && folder.back() != '\\')

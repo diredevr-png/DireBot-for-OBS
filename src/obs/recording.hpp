@@ -51,6 +51,8 @@ struct RecordPlace {
 };
 
 RecordPlace record_place(config_t *config);
+// Whether that folder is there; `problem` says so in words when it isn't.
+bool folder_there(const RecordPlace &p, std::string &problem);
 bool exists(const std::string &path);
 // "2026-10-29 21-04-11 <suffix>.mp4" beside OBS's "2026-10-29 21-04-11.mp4",
 // never over a file that's there unless OBS is set to. "" (and `problem`)

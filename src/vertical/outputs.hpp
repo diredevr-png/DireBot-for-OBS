@@ -17,8 +17,9 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 */
 
 // Where the vertical picture goes: up to three streams (TikTok, YouTube,
-// Instagram...) and its own recording, a file of its own beside OBS's
-// wide one, in OBS's recording folder and file type.
+// Instagram...), its own recording, a file of its own beside OBS's wide
+// one, in OBS's recording folder and file type, and its own replay buffer:
+// the last minutes of the tall picture, saved there as a clip when asked.
 //
 // One video encoder feeds all of them, and one audio encoder for each of
 // OBS's audio tracks they take their sound from (each place picks its
@@ -63,13 +64,21 @@ public:
 	std::string start_record(video_t *video, const Options &options);
 	void stop_record();
 	void pause_record(bool pause);
+	// The replay buffer: keeps the last `seconds`; save_replay() writes
+	// them to a file (status() says which, a moment later).
+	std::string start_replay(video_t *video, const Options &options, int seconds);
+	void stop_replay();
+	std::string save_replay();
 
 	bool streaming() const;
 	// Connecting, live or reconnecting.
 	bool stream_active(int slot) const;
 	bool recording() const;
 	bool record_paused() const;
-	bool active() const { return streaming() || recording(); }
+	bool replaying() const;
+	// A clip was asked for and its file isn't written yet.
+	bool saving() const;
+	bool active() const { return streaming() || recording() || replaying(); }
 
 	// Lets go of everything; stops what's running first (`wait_ms` for a
 	// recording to finish its file). For OBS closing or the picture going.
@@ -101,6 +110,13 @@ private:
 	std::string record_problem_, record_file_;
 	int record_track_ = 0;
 	uint64_t record_started_ns_ = 0, record_paused_ns_ = 0, pause_at_ns_ = 0;
+	obs_output_t *replay_ = nullptr;
+	bool replay_started_ = false;
+	// The last clip's path, and how many have been saved (lock_).
+	std::string replay_problem_, replay_path_;
+	int replay_saves_ = 0;
+	uint64_t replay_asked_ns_ = 0; // (lock_)
+	int replay_seconds_ = 0, replay_track_ = 0;
 	obs_encoder_t *video_ = nullptr;
 	// By audio track: [0] is track 1.
 	std::array<obs_encoder_t *, 6> audio_{};
@@ -109,13 +125,14 @@ private:
 	mutable std::mutex lock_;
 
 	// Who a signal is about: these outputs, and which place (0 for the
-	// recording). Fixed for the Outputs' life, so signals never read the
-	// output pointers the UI thread changes.
+	// recording, REPLAY for the replay buffer). Fixed for the Outputs'
+	// life, so signals never read the output pointers the UI thread changes.
+	static constexpr int REPLAY = Options::SLOTS + 1;
 	struct Who {
 		Outputs *self;
 		int slot;
 	};
-	std::array<Who, Options::SLOTS + 1> who_;
+	std::array<Who, REPLAY + 1> who_;
 
 	bool make_encoders(video_t *video, const Options &options, std::string &problem);
 	// The audio encoder for a place's or the recording's sound (`wanted`
@@ -125,13 +142,16 @@ private:
 	void release_encoders();
 	void release_stream(Stream &s, int slot);
 	void release_record();
-	// Signals from a place's output (slot 1-3) or the recording's (0).
+	void release_replay();
+	// Signals from a place's output (slot 1-3), the recording's (0) or the
+	// replay buffer's (REPLAY).
 	void watch(obs_output_t *output, int slot);
 	void unwatch(obs_output_t *output, int slot);
 	static void on_start(void *data, calldata_t *cd);
 	static void on_stop(void *data, calldata_t *cd);
 	static void on_reconnect(void *data, calldata_t *cd);
 	static void on_reconnected(void *data, calldata_t *cd);
+	static void on_saved(void *data, calldata_t *cd);
 };
 
 // What a stop code means, in words.

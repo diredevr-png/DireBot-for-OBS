@@ -40,6 +40,8 @@ namespace {
 
 constexpr const char *VIDEO_ENCODER = "direbot_vertical_video";
 constexpr const char *AUDIO_ENCODER = "direbot_vertical_audio";
+// The longest a clip's file is waited for.
+constexpr uint64_t SAVE_WAIT_NS = 5'000'000'000ULL;
 
 using obs::audio_encoder_id;
 using obs::audio_kbps;
@@ -119,7 +121,7 @@ std::string auto_encoder()
 
 Outputs::Outputs()
 {
-	for (int i = 0; i <= Options::SLOTS; i++)
+	for (int i = 0; i <= REPLAY; i++)
 		who_[i] = {this, i};
 }
 
@@ -438,6 +440,83 @@ void Outputs::pause_record(bool pause)
 	}
 }
 
+std::string Outputs::start_replay(video_t *video, const Options &options, int seconds)
+{
+	if (replaying())
+		return "";
+	std::string problem;
+	config_t *config = obs_frontend_get_profile_config();
+	const RecordPlace place = record_place(config);
+	if (!obs::folder_there(place, problem) || !make_encoders(video, options, problem))
+		return problem;
+	obs_encoder_t *audio = audio_for(options.audio_track, replay_track_, problem);
+	if (!audio) {
+		tidy();
+		return problem;
+	}
+
+	release_replay();
+	replay_seconds_ = std::clamp(seconds, rules::MIN_REPLAY_SECONDS, rules::MAX_REPLAY_SECONDS);
+	OBSDataAutoRelease settings = obs_data_create();
+	obs_data_set_string(settings, "directory", place.folder.c_str());
+	// Beside OBS's own "Replay 2026-10-29 21-04-11.mkv", whatever type
+	// that is: a clip's whole file is written at once, and every site
+	// takes an MP4.
+	obs_data_set_string(settings, "format", ("Replay " + place.name_format + " Vertical").c_str());
+	obs_data_set_string(settings, "extension", "mp4");
+	obs_data_set_bool(settings, "allow_spaces", !place.no_space);
+	obs_data_set_int(settings, "max_time_sec", replay_seconds_);
+	// No limit in MB: the bitrate is steady, so the time is the limit.
+	obs_data_set_int(settings, "max_size_mb", 0);
+
+	replay_ = obs_output_create("replay_buffer", rules::REPLAY_OUTPUT, settings, nullptr);
+	if (!replay_) {
+		tidy();
+		return "OBS couldn't set up the tall replay buffer.";
+	}
+	obs_output_set_video_encoder(replay_, video_);
+	obs_output_set_audio_encoder(replay_, audio, 0);
+	watch(replay_, REPLAY);
+	signal_handler_connect(obs_output_get_signal_handler(replay_), "saved", on_saved, &who_[REPLAY]);
+	{
+		std::lock_guard<std::mutex> hold(lock_);
+		replay_problem_.clear();
+		replay_started_ = true;
+	}
+	if (!obs_output_start(replay_)) {
+		const char *error = obs_output_get_last_error(replay_);
+		const std::string why = error && *error ? error : "OBS couldn't start the tall replay buffer.";
+		release_replay();
+		tidy();
+		return why;
+	}
+	obs_log(LOG_INFO, "Vertical: keeping the last %d seconds for clips.", replay_seconds_);
+	return "";
+}
+
+void Outputs::stop_replay()
+{
+	if (replaying())
+		obs_output_stop(replay_);
+}
+
+std::string Outputs::save_replay()
+{
+	if (!replay_ || !obs_output_active(replay_))
+		return "The tall replay buffer isn't on, so there's nothing to save yet.";
+	// They share an encoder, and OBS saves nothing from a paused one.
+	if (obs_encoder_paused(video_))
+		return "The tall recording is paused, and no tall clip can be saved until it goes on.";
+	{
+		std::lock_guard<std::mutex> hold(lock_);
+		replay_asked_ns_ = os_gettime_ns();
+	}
+	calldata_t cd = {};
+	proc_handler_call(obs_output_get_proc_handler(replay_), "save", &cd);
+	calldata_free(&cd);
+	return "";
+}
+
 bool Outputs::streaming() const
 {
 	for (int i = 1; i <= Options::SLOTS; i++)
@@ -463,6 +542,20 @@ bool Outputs::recording() const
 		return false;
 	std::lock_guard<std::mutex> hold(lock_);
 	return record_started_ || obs_output_active(record_);
+}
+
+bool Outputs::replaying() const
+{
+	if (!replay_)
+		return false;
+	std::lock_guard<std::mutex> hold(lock_);
+	return replay_started_ || obs_output_active(replay_);
+}
+
+bool Outputs::saving() const
+{
+	std::lock_guard<std::mutex> hold(lock_);
+	return replay_asked_ns_ && os_gettime_ns() - replay_asked_ns_ < SAVE_WAIT_NS;
 }
 
 bool Outputs::record_paused() const
@@ -498,17 +591,35 @@ void Outputs::release_record()
 	record_started_ = false;
 }
 
+void Outputs::release_replay()
+{
+	if (replay_) {
+		// A clip on its way is told about first.
+		while (saving())
+			os_sleep_ms(20);
+		unwatch(replay_, REPLAY);
+		signal_handler_disconnect(obs_output_get_signal_handler(replay_), "saved", on_saved, &who_[REPLAY]);
+		obs_output_release(replay_);
+	}
+	replay_ = nullptr;
+	std::lock_guard<std::mutex> hold(lock_);
+	replay_started_ = false;
+	replay_asked_ns_ = 0;
+}
+
 void Outputs::release(uint32_t wait_ms)
 {
 	stop_streams();
 	stop_record();
+	stop_replay();
 	// A recording needs a moment to finish its file properly.
 	const uint64_t until = os_gettime_ns() + (uint64_t)wait_ms * 1000000ULL;
-	while (wait_ms && (recording() || streaming()) && os_gettime_ns() < until)
+	while (wait_ms && active() && os_gettime_ns() < until)
 		os_sleep_ms(20);
 	for (int i = 1; i <= Options::SLOTS; i++)
 		release_stream(streams_[i - 1], i);
 	release_record();
+	release_replay();
 	release_encoders();
 }
 
@@ -521,9 +632,11 @@ void Outputs::tidy()
 	}
 	if (record_ && !recording())
 		release_record();
+	if (replay_ && !replaying() && !saving())
+		release_replay();
 	// Only once they've finished: an encoder let go while it still
 	// encodes takes the output's frames with it.
-	if (!streaming() && !recording() && !(video_ && obs_encoder_active(video_)) && !audio_active())
+	if (!active() && !(video_ && obs_encoder_active(video_)) && !audio_active())
 		release_encoders();
 }
 
@@ -588,10 +701,15 @@ json Outputs::status(const Options &options)
 		const uint64_t ran = now - record_started_ns_;
 		seconds = ran > paused ? (int)((ran - paused) / 1000000000ULL) : 0;
 	}
-	std::string record_problem;
+	const bool replay = replaying();
+	std::string record_problem, replay_problem, replay_path;
+	int saves;
 	{
 		std::lock_guard<std::mutex> hold(lock_);
 		record_problem = record_problem_;
+		replay_problem = replay_problem_;
+		replay_path = replay_path_;
+		saves = replay_saves_;
 	}
 	return {{"streams", places},
 		{"streaming", streaming()},
@@ -602,6 +720,13 @@ json Outputs::status(const Options &options)
 		  {"file", record_file_.empty() ? "" : file_name(record_file_)},
 		  {"track", rec ? record_track_ : 0},
 		  {"problem", record_problem}}},
+		{"replay",
+		 {{"active", replay},
+		  {"seconds", replay ? replay_seconds_ : 0},
+		  {"track", replay ? replay_track_ : 0},
+		  {"saves", saves},
+		  {"path", replay_path},
+		  {"problem", replay_problem}}},
 		{"encoder", encoder_name()},
 		{"encoder_id", encoder_id_}};
 }
@@ -621,10 +746,11 @@ void Outputs::on_stop(void *data, calldata_t *cd)
 	obs_output_t *output = (obs_output_t *)calldata_ptr(cd, "output");
 	{
 		std::lock_guard<std::mutex> hold(self->lock_);
-		std::string words = stop_words(code, who->slot == 0);
+		const bool file = who->slot == 0 || who->slot == REPLAY;
+		std::string words = stop_words(code, file);
 		// An encoder's own words say what's wrong; a server's might hold
 		// its address, so they're not passed on.
-		if (code == OBS_OUTPUT_ENCODE_ERROR || (who->slot == 0 && code != OBS_OUTPUT_SUCCESS)) {
+		if (code == OBS_OUTPUT_ENCODE_ERROR || (file && code != OBS_OUTPUT_SUCCESS)) {
 			const char *error = output ? obs_output_get_last_error(output) : nullptr;
 			if (error && *error)
 				words += std::string(" (") + error + ")";
@@ -632,6 +758,9 @@ void Outputs::on_stop(void *data, calldata_t *cd)
 		if (who->slot == 0) {
 			self->record_problem_ = words;
 			self->record_started_ = false;
+		} else if (who->slot == REPLAY) {
+			self->replay_problem_ = words;
+			self->replay_started_ = false;
 		} else {
 			Stream &s = self->streams_[who->slot - 1];
 			s.problem = words;
@@ -639,9 +768,11 @@ void Outputs::on_stop(void *data, calldata_t *cd)
 			s.started = false;
 		}
 	}
+	const std::string name = who->slot == 0        ? rules::RECORD_OUTPUT
+				 : who->slot == REPLAY ? rules::REPLAY_OUTPUT
+						       : rules::stream_output_name(who->slot);
 	if (code != OBS_OUTPUT_SUCCESS)
-		obs_log(LOG_WARNING, "Vertical: %s stopped (code %d).",
-			who->slot ? rules::stream_output_name(who->slot).c_str() : rules::RECORD_OUTPUT, code);
+		obs_log(LOG_WARNING, "Vertical: %s stopped (code %d).", name.c_str(), code);
 	if (self->on_change)
 		self->on_change();
 }
@@ -649,7 +780,7 @@ void Outputs::on_stop(void *data, calldata_t *cd)
 void Outputs::on_reconnect(void *data, calldata_t *)
 {
 	auto *who = static_cast<Who *>(data);
-	if (who->slot > 0) {
+	if (who->slot > 0 && who->slot <= Options::SLOTS) {
 		std::lock_guard<std::mutex> hold(who->self->lock_);
 		who->self->streams_[who->slot - 1].reconnecting = true;
 	}
@@ -660,12 +791,31 @@ void Outputs::on_reconnect(void *data, calldata_t *)
 void Outputs::on_reconnected(void *data, calldata_t *)
 {
 	auto *who = static_cast<Who *>(data);
-	if (who->slot > 0) {
+	if (who->slot > 0 && who->slot <= Options::SLOTS) {
 		std::lock_guard<std::mutex> hold(who->self->lock_);
 		who->self->streams_[who->slot - 1].reconnecting = false;
 	}
 	if (who->self->on_change)
 		who->self->on_change();
+}
+
+void Outputs::on_saved(void *data, calldata_t *)
+{
+	// From the replay buffer's own writing thread, once the file's whole.
+	// (release_replay() waits for this before it lets go of replay_.)
+	Outputs *self = static_cast<Who *>(data)->self;
+	calldata_t got = {};
+	proc_handler_call(obs_output_get_proc_handler(self->replay_), "get_last_replay", &got);
+	const char *path = calldata_string(&got, "path");
+	{
+		std::lock_guard<std::mutex> hold(self->lock_);
+		self->replay_path_ = path ? path : "";
+		self->replay_saves_++;
+		self->replay_asked_ns_ = 0;
+	}
+	calldata_free(&got);
+	if (self->on_change)
+		self->on_change();
 }
 
 } // namespace direbot::vertical

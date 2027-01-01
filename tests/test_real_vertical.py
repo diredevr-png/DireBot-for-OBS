@@ -270,6 +270,50 @@ def test_recording_a_tall_file(run):
     assert wait_for(lambda: v(run, "VerticalGetState")["awake"] is False, 4)
 
 
+def test_a_clip_of_the_tall_picture(run):
+    """Its own replay buffer, with nothing streaming or recording: the last
+    seconds of the tall picture in a file, when asked."""
+    assert v(run, "VerticalSaveReplay")["ok"] is False      # nothing to save
+    state = v(run, "VerticalStartReplay", {"seconds": 5})
+    replay = state["outputs"]["replay"]
+    assert state["ok"] and state["awake"] and replay["active"]
+    assert replay["seconds"] == 5 and replay["saves"] == 0
+    assert not state["recording"] and not state["streaming"]
+    time.sleep(9)
+    for n in (1, 2):                                        # and again after
+        assert v(run, "VerticalSaveReplay")["ok"]
+        assert wait_for(lambda: v(run, "VerticalGetState")["outputs"][
+            "replay"]["saves"] == n, 15), run["obs"].log()[-3000:]
+        path = v(run, "VerticalGetState")["outputs"]["replay"]["path"]
+        assert os.path.dirname(path) == run["records"]
+        name = os.path.basename(path)
+        assert name.startswith("Replay ") and name.endswith(" Vertical.mp4")
+        assert probe(path) in (None, "1080,1920")
+        assert probe(path, "a:0", "stream=codec_name") in (None, "aac")
+        length = probe(path, entries="format=duration")
+        # Five seconds, and up to one more keyframe's two.
+        assert length is None or 4 <= float(length) <= 8, length
+        time.sleep(2)
+    # With its recording paused nothing can be saved, and it says so.
+    assert v(run, "VerticalStartRecord")["ok"]
+    time.sleep(1)
+    v(run, "VerticalPauseRecord", {"pause": True})
+    assert "paused" in v(run, "VerticalSaveReplay").get("error", "")
+    v(run, "VerticalPauseRecord", {"pause": False})
+    v(run, "VerticalStopRecord")
+    assert wait_for(lambda: not v(run, "VerticalGetState")["recording"], 10)
+    # Stopped (the stream's end) right after a clip: that one still counts.
+    time.sleep(1)
+    assert v(run, "VerticalSaveReplay")["ok"]
+    time.sleep(0.3)
+    v(run, "VerticalStopReplay")
+    assert wait_for(lambda: v(run, "VerticalGetState")["outputs"][
+        "replay"]["saves"] == 3, 15), run["obs"].log()[-3000:]
+    assert wait_for(lambda: not v(run, "VerticalGetState")["outputs"][
+        "replay"]["active"])
+    assert wait_for(lambda: v(run, "VerticalGetState")["awake"] is False, 4)
+
+
 def test_recording_with_obs_makes_two_files(run):
     v(run, "VerticalSetOptions", {"record_with_main": True})
     before = set(os.listdir(run["records"]))

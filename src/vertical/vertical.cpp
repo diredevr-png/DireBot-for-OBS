@@ -51,8 +51,11 @@ const std::vector<std::string> REQUESTS = {
 	"VerticalCreateScene", "VerticalRemoveScene", "VerticalRenameScene",  "VerticalSetFollow",
 	"VerticalSetOptions",  "VerticalStartStream", "VerticalStopStream",   "VerticalStartRecord",
 	"VerticalStopRecord",  "VerticalPauseRecord", "VerticalOpenSettings", "VerticalLook",
-	"VerticalGetEncoders",
+	"VerticalGetEncoders", "VerticalStartReplay", "VerticalStopReplay",   "VerticalSaveReplay",
 };
+
+constexpr const char *NO_VIDEO_YET = "The vertical picture isn't ready yet: this OBS only makes it ready while nothing "
+				     "is streaming, recording or keeping a replay. OBS 33 does it right away.";
 
 json fail(const std::string &words)
 {
@@ -313,8 +316,8 @@ void Vertical::on_tick()
 		outputs_.tidy();
 	if (canvas_.awake())
 		update_awake();
-	// It couldn't have its video while OBS was sending or recording.
-	if (canvas_.exists() && !canvas_.has_video() && !obs_video_active() && canvas_.ensure_video())
+	// It couldn't have its video yet (an OBS before 33, sending or recording).
+	if (canvas_.exists() && !canvas_.has_video() && canvas_.ensure_video())
 		changed();
 	if (outputs_.active() && emit_ && now >= next_status_ns_) {
 		next_status_ns_ = now + STATUS_EVERY_NS;
@@ -527,6 +530,27 @@ json Vertical::do_request(const std::string &type, const json &data)
 		return state();
 	}
 
+	if (type == "VerticalStartReplay") {
+		const std::string problem =
+			start_replay(number(data, "seconds", rules::DEFAULT_REPLAY_SECONDS));
+		if (!problem.empty())
+			return fail(problem);
+		return state();
+	}
+
+	if (type == "VerticalStopReplay") {
+		outputs_.stop_replay();
+		return state();
+	}
+
+	if (type == "VerticalSaveReplay") {
+		// The file comes a moment later: outputs.replay.saves goes up.
+		const std::string problem = outputs_.save_replay();
+		if (!problem.empty())
+			return fail(problem);
+		return state();
+	}
+
 	if (type == "VerticalOpenSettings") {
 		window_.open();
 		return {{"ok", true}};
@@ -692,7 +716,7 @@ std::string Vertical::start_streams(int slot)
 	if (!canvas_.exists())
 		return "Set up the vertical picture first.";
 	if (!canvas_.ensure_video())
-		return "The vertical picture isn't ready yet.";
+		return NO_VIDEO_YET;
 	// Awake first, so the first frames aren't black.
 	canvas_.set_awake(true);
 	const std::string problem = outputs_.start_streams(canvas_.video(), options_, slot);
@@ -709,10 +733,23 @@ std::string Vertical::start_record()
 	if (!canvas_.exists())
 		return "Set up the vertical picture first.";
 	if (!canvas_.ensure_video())
-		return "The vertical picture isn't ready yet.";
+		return NO_VIDEO_YET;
 	canvas_.set_awake(true);
 	const std::string problem = outputs_.start_record(canvas_.video(), options_);
 	last_problem_ = problem;
+	update_awake();
+	changed();
+	return problem;
+}
+
+std::string Vertical::start_replay(int seconds)
+{
+	if (!canvas_.exists())
+		return "Set up the vertical picture first.";
+	if (!canvas_.ensure_video())
+		return NO_VIDEO_YET;
+	canvas_.set_awake(true);
+	const std::string problem = outputs_.start_replay(canvas_.video(), options_, seconds);
 	update_awake();
 	changed();
 	return problem;

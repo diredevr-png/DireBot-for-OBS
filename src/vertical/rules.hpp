@@ -42,6 +42,11 @@ constexpr const char *BUILT_PREFIX = "Vertical - ";
 // (and its multistream) can tell them from the others in OBS's list.
 constexpr const char *OUTPUT_PREFIX = "direbot_vertical_";
 constexpr const char *RECORD_OUTPUT = "direbot_vertical_record";
+constexpr const char *REPLAY_OUTPUT = "direbot_vertical_replay";
+// How far back a tall clip can go, in seconds.
+constexpr int DEFAULT_REPLAY_SECONDS = 120;
+constexpr int MIN_REPLAY_SECONDS = 5;
+constexpr int MAX_REPLAY_SECONDS = 600;
 
 constexpr uint32_t DEFAULT_WIDTH = 1080;
 constexpr uint32_t DEFAULT_HEIGHT = 1920;

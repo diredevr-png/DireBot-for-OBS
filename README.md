@@ -70,7 +70,10 @@ as your stream's unless you pick another); which of OBS's audio tracks
 each place, and its recording, sends; whether it starts and ends with
 your stream; and a recording of its own beside OBS's. The tall picture is
 encoded once however many places it goes to, and isn't drawn at all
-while nothing uses it. Twitch's phone viewers get it too: pick DireBot
+while nothing uses it. It can keep its last seconds in memory too, like
+OBS's replay buffer, and save them as a tall clip with nothing streaming
+(1.2.0; DireBot's "Save a clip" asks it to). Twitch's phone viewers get it
+too: pick DireBot
 Vertical as Enhanced Broadcasting's **Additional canvas** in OBS's
 Settings → Stream.
 
@@ -790,12 +793,13 @@ The add-on's own requests go through `CallVendorRequest` with
 | `MultistreamSet` `{id, changes}` | `ok`, `place`; `changes` may have `name`, `on`, `with_stream`, `stop_with_stream`, `video`, `kbps`, `height`, `encoder`, `track` - never `server` or `key`. With `id` `"lighter"`: the Lighter picture's `kbps`, `height`, `encoder` |
 | `MultistreamOpen` `{id}` | `ok` - the window opens (on that place) |
 | `MultistreamImport` `{from: "multi_rtmp" / "aitum"}` | `ok`, `added` (`id`, `name`) - brought over switched off |
-| `VerticalGetState` | `exists`, `uuid`, `name`, `width`, `height`, `fps`, `current` scene, `scenes` (`name`, `uuid`), `follow` (`on`, `links`), `video`, `awake`, `streaming`, `recording`, `twitch` (Twitch's phone viewers get it), `settings_open`, `with_main`, `problem`, `options` (`kbps`, `encoder`, `audio_track`, `with_stream`, `record_with_main`, and `places`: `slot`, `platform`, `enabled`, `key_set`, `server_set`, `server_ok`, `host`, `audio_track`) and `outputs` (`encoder`, `streams`: `slot`, `active`, `live`, `connecting`, `reconnecting`, `kbps`, `dropped`, `track`, `problem`; `recording`: `active`, `paused`, `seconds`, `file`, `track`, `problem`) - never a server or a key |
+| `VerticalGetState` | `exists`, `uuid`, `name`, `width`, `height`, `fps`, `current` scene, `scenes` (`name`, `uuid`), `follow` (`on`, `links`), `video`, `awake`, `streaming`, `recording`, `twitch` (Twitch's phone viewers get it), `settings_open`, `with_main`, `problem`, `options` (`kbps`, `encoder`, `audio_track`, `with_stream`, `record_with_main`, and `places`: `slot`, `platform`, `enabled`, `key_set`, `server_set`, `server_ok`, `host`, `audio_track`) and `outputs` (`encoder`, `streams`: `slot`, `active`, `live`, `connecting`, `reconnecting`, `kbps`, `dropped`, `track`, `problem`; `recording`: `active`, `paused`, `seconds`, `file`, `track`, `problem`; `replay`: `active`, `seconds`, `track`, `saves`, `path` (the last clip), `problem`) - never a server or a key |
 | `VerticalSetUp` `{width, height}` / `VerticalSetSize` `{width, height}` | makes the tall picture / changes its size (not while it's sending or recording) |
 | `VerticalSetScene` / `VerticalRemoveScene` `{scene}`, `VerticalCreateScene` `{name}`, `VerticalRenameScene` `{scene, to}` | its scenes (`VerticalCreateScene` answers the new `scene`'s `name` and `uuid`) |
 | `VerticalSetFollow` `{on, links: [{main, tall}]}` | switch with your usual scenes |
 | `VerticalSetOptions` | `kbps`, `encoder`, `audio_track`, `with_stream`, `record_with_main`, `places` (`slot`, `platform`, `enabled`, `audio_track`) - never a server or a key |
 | `VerticalStartStream` / `VerticalStopStream` `{slot}` (none: all), `VerticalStartRecord` / `VerticalStopRecord`, `VerticalPauseRecord` `{pause}` | `ok`, or `error` in words |
+| `VerticalStartReplay` `{seconds}` / `VerticalStopReplay`, `VerticalSaveReplay` | keeps the last `seconds` (5 to 600, 120 if not said) of the tall picture / saves them as an MP4 in OBS's recording folder: `outputs.replay.saves` goes up and `path` is the file once it's written (GetInfo's `features.vertical_replay`) |
 | `VerticalOpenSettings`, `VerticalLook` `{seconds}` (draw it for a picture), `VerticalGetEncoders` | the window opens / `ok` / `encoders` (`id`, `name`) and `auto` |
 | `RecordGetState` | clean recordings: `options` (`when`: `recording`/`stream`/`hand`, `encoder`, `picks`: `source`, `uuid`, `height` (0: the source's own), `quality`, `audio_track`, `enabled`), `running` (`source`, `file` name, `recording`, `seconds`), `problems`, `sources` (what can be picked), `encoders` (`id`, `name`), `auto_encoder` |
 | `RecordSetOptions` `{options}` | saves them (the same shape as `options` above); answers the state |

@@ -2208,3 +2208,78 @@ def test_another_scene_collection_in_a_clean_recording():
     finally:
         o.kill()
         print("\n----- OBS's log -----\n" + o.log())
+
+
+def test_tall_clips_and_another_scene_collection_while_recording():
+    """Switching scene collection while OBS records, streams or keeps a
+    replay left the tall picture without its video: black, and everything
+    in its scenes squashed to nothing. OBS 33 gives it straight back; the
+    ones before only once it stops. And its clips save with either."""
+    o = WindowsObs()
+    records = os.path.join(o.home, "records")
+    os.makedirs(records)
+    try:
+        c = o.client()
+
+        def send(request, data=None):
+            return c.send(request, data, raw=True)
+
+        def state():
+            return vendor(c, "VerticalGetState")
+
+        def switch(name, request="SetCurrentSceneCollection"):
+            send(request, {"sceneCollectionName": name})
+            assert wait_for(lambda: send("GetSceneCollectionList")[
+                "currentSceneCollectionName"] == name, 30, 0.2), o.log()
+
+        def clip(n):
+            got = vendor(c, "VerticalStartReplay", {"seconds": 30})
+            assert got["ok"] and got["outputs"]["replay"]["active"], got
+            time.sleep(4)
+            assert vendor(c, "VerticalSaveReplay")["ok"]
+            assert wait_for(lambda: state()["outputs"]["replay"]["saves"] == n,
+                            20, 0.2), o.log()
+            path = state()["outputs"]["replay"]["path"]
+            assert path.endswith(" Vertical.mp4") and os.path.getsize(path) > 10000, path
+
+        def placed():
+            tall = state()["scenes"][0]["uuid"]
+            item = send("GetSceneItemList", {"sceneUuid": tall})["sceneItems"][0]
+            box = item["sceneItemTransform"]
+            return [round(box[k], 2) for k in ("positionX", "positionY", "scaleX", "scaleY")]
+
+        home = send("GetSceneCollectionList")["currentSceneCollectionName"]
+        send("SetRecordDirectory", {"recordDirectory": records})
+        assert vendor(c, "VerticalSetUp")["ok"], o.log()
+        tall = state()["scenes"][0]["uuid"]
+        item = send("CreateInput", {
+            "sceneUuid": tall, "inputName": "Tall colour", "inputKind": "color_source_v3",
+            "inputSettings": {"width": 400, "height": 400}})["sceneItemId"]
+        send("SetSceneItemTransform", {"sceneUuid": tall, "sceneItemId": item,
+             "sceneItemTransform": {"positionX": 100, "positionY": 300, "scaleX": 1.5, "scaleY": 1.5}})
+        before = placed()
+        assert before == [100, 300, 1.5, 1.5], before
+        clip(1)                                 # nothing else running
+
+        send("StartRecord")
+        assert wait_for(lambda: send("GetRecordStatus")["outputActive"], 20, 0.2), o.log()
+        switch("Another", "CreateSceneCollection")
+        assert not state()["exists"] and not state()["outputs"]["replay"]["active"]
+        switch(home)
+        assert state()["exists"]
+        if int(o.link["obs"].split(".")[0]) >= 33:
+            assert wait_for(lambda: state()["video"], 5, 0.2), o.log()
+            assert placed() == before
+            clip(2)
+            send("StopRecord")
+        else:
+            assert not vendor(c, "VerticalStartReplay")["ok"]
+            send("StopRecord")
+            assert wait_for(lambda: state()["video"], 20, 0.2), o.log()
+            assert placed() == before
+            clip(2)
+        c.disconnect()
+        assert o.close(), o.windows()
+    finally:
+        o.kill()
+        print("\n----- OBS's log -----\n" + o.log())

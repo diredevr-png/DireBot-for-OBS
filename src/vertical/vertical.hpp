@@ -124,6 +124,7 @@ private:
 	void start_with_main_stream();
 	std::string start_streams(int slot);
 	std::string start_record();
+	std::string start_replay(int seconds);
 
 	static void on_video_reset(void *self, calldata_t *cd);
 	static void on_frontend(enum obs_frontend_event event, void *self);

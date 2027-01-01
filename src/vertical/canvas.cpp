@@ -129,8 +129,8 @@ bool Canvas::create(uint32_t width, uint32_t height, std::string &problem)
 		problem = "OBS's video isn't running.";
 		return false;
 	}
-	// Video now only when OBS isn't sending or recording; else the first
-	// chance after (ensure_video).
+	// Video now only when OBS isn't sending or recording; else as soon as
+	// OBS allows it (ensure_video).
 	const bool video_now = !obs_video_active();
 	obs_canvas_t *canvas = obs_frontend_add_canvas(rules::CANVAS_NAME, video_now ? &ovi : nullptr, PROGRAM);
 	if (!canvas) {
@@ -220,15 +220,14 @@ bool Canvas::ensure_video()
 	obs_video_info ovi = {};
 	if (!video_info(width_, height_, ovi))
 		return false;
-	// OBS refuses while anything sends or records.
+	if (obs_canvas_reset_video(canvas_, &ovi))
+		return true;
+	// OBS 33 refuses only while this picture's own video is in use; before
+	// that, while anything sends or records (the replay buffer too).
 	if (obs_video_active())
 		return obs_canvas_has_video(canvas_);
-	if (!obs_canvas_reset_video(canvas_, &ovi)) {
-		obs_log(LOG_WARNING, "Vertical: OBS couldn't give the tall picture its video (%ux%u).", width_,
-			height_);
-		return false;
-	}
-	return true;
+	obs_log(LOG_WARNING, "Vertical: OBS couldn't give the tall picture its video (%ux%u).", width_, height_);
+	return false;
 }
 
 bool Canvas::resize(uint32_t width, uint32_t height, std::string &problem)

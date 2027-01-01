@@ -77,6 +77,7 @@ static void test_servers()
 
 	CHECK(rules::stream_output_name(2) == "direbot_vertical_stream_2");
 	CHECK(std::string(rules::RECORD_OUTPUT).rfind(rules::OUTPUT_PREFIX, 0) == 0);
+	CHECK(std::string(rules::REPLAY_OUTPUT).rfind(rules::OUTPUT_PREFIX, 0) == 0);
 	// DireBot's multistream skips every output starting "direbot_".
 	CHECK(std::string(rules::OUTPUT_PREFIX).rfind("direbot_", 0) == 0);
 }

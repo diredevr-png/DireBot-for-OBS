@@ -336,7 +336,7 @@ private:
 			{"features",
 			 {{"link", true}, {"meters", true}, {"usage", true}, {"vertical", true}, {"multistream", true},
 			  {"follow_cam", true}, {"record", true}, {"moves", true}, {"blur", true}, {"face_avatar", true},
-			  {"page_click", true}}}};
+			  {"page_click", true}, {"vertical_replay", true}}}};
 	}
 
 	// One small thread for everything that runs on a clock: opening the
