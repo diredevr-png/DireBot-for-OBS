@@ -3557,6 +3557,9 @@ static void test_wave_and_cheer()
 		rig.pose(d);
 		const V3 fore = way_of(rig, node("rightLowerArm"), node("rightHand"));
 		CHECK(fore.y > 0.75f);
+		// 1.1.2: its upper arm never above its shoulder - that
+		// stretched its clothes.
+		CHECK(way_of(rig, node("rightUpperArm"), node("rightLowerArm")).y < 0);
 		most_x = std::max(most_x, fore.x);
 		least_x = std::min(least_x, fore.x);
 		CHECK(way_of(rig, node("leftUpperArm"), node("leftLowerArm")).y < -0.8f);
@@ -3574,6 +3577,15 @@ static void test_wave_and_cheer()
 	CHECK(way_of(rig, node("leftUpperArm"), node("leftLowerArm")).y > 0.5f);
 	CHECK(way_of(rig, node("rightUpperArm"), node("rightLowerArm")).y > 0.5f);
 	CHECK(way_of(rig, node("leftLowerArm"), node("leftHand")).y > 0.7f);
+	// (Nor these up by its head as it pumps, for the same reason.)
+	for (float t = 0; t < 1.2f; t += 0.05f) {
+		c.time = t;
+		d.body = {c};
+		rig.pose(d);
+		CHECK(way_of(rig, node("leftUpperArm"), node("leftLowerArm")).y < 0.72f);
+		CHECK(way_of(rig, node("rightUpperArm"), node("rightLowerArm")).y < 0.72f);
+	}
+	c.time = 0.3f;
 	// One over another: the cheer taking over from the wave, half way.
 	w.time = 0.5f;
 	c.amount = 0.5f;

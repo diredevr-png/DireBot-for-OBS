@@ -1801,15 +1801,19 @@ void Rig::play_builtin(BuiltIn b, float t, float amount)
 	const float D = PI_F / 180;
 	auto Rz = [D](float deg) { return axis_angle({0, 0, 1}, deg * D); };
 	auto Ry = [D](float deg) { return axis_angle({0, 1, 0}, deg * D); };
+	// 1.1.2: the elbows bend more and the upper arms go up less. Up high
+	// they stretched a jacket at the armpit to three times its size.
+	// (Turning the shoulder with them made it worse: measured on three
+	// characters.)
 	if (b == BuiltIn::Wave) {
 		const int *arm = arm_bone_[1];
 		if (arm[0] < 0)
 			return;
 		const float w = std::sin(2 * PI_F * 1.6f * t);
-		// The upper arm out and up a little, forward; the forearm up,
+		// The upper arm out, down a little, forward; the forearm up,
 		// waving side to side; the hand flicking with it, open.
-		pose_bone(arm[0], Ry(25) * Rz(-22), amount);
-		pose_bone(arm[1], Rz(-(68 + 20 * w)), amount);
+		pose_bone(arm[0], Ry(25) * Rz(10), amount);
+		pose_bone(arm[1], Rz(-(100 + 20 * w)), amount);
 		if (arm[2] >= 0)
 			pose_bone(arm[2], Rz(-8 * std::sin(2 * PI_F * 1.6f * t - 0.6f)), amount);
 		for (const auto &bn : bones1_)
@@ -1826,8 +1830,8 @@ void Rig::play_builtin(BuiltIn b, float t, float amount)
 			if (arm[0] < 0)
 				continue;
 			const float s = side ? -1.0f : 1.0f; // its left out along +x
-			pose_bone(arm[0], Ry(-s * 20) * Rz(s * (58 + 14 * pump)), amount);
-			pose_bone(arm[1], Rz(s * (40 - 25 * pump)), amount);
+			pose_bone(arm[0], Ry(-s * 20) * Rz(s * (30 + 14 * pump)), amount);
+			pose_bone(arm[1], Rz(s * (68 - 25 * pump)), amount);
 		}
 	}
 }
